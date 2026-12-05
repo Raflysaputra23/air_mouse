@@ -9,6 +9,7 @@ from air_mouse.kinerja_win32 import (
 from air_mouse.mesin_gestur import HasilEvaluasi, StatusGestur
 from air_mouse.overlay_status_mini import (
     OverlayStatusMini,
+    _BackendLayeredWin32,
     hitungOpasitasMini,
     renderKanvasMiniBgra,
 )
@@ -169,3 +170,102 @@ def test_overlay_status_mini_cache_auto_pudar_dan_uipi():
     overlay.tutup()
     assert backend.jumlahTutup == 1
     assert backend.jumlahPompa >= 5
+
+
+def test_backend_layered_win32_reuse_gdi_dan_tutup():
+    catatan: list[str] = []
+    bufferDib = bytearray(32 * 240 * 4)
+    arrBuffer = (ctypes.c_ubyte * len(bufferDib)).from_buffer(bufferDib)
+    alamatDib = ctypes.addressof(arrBuffer)
+
+    class _User32Mock:
+        def GetDC(self, _hwnd) -> int:
+            catatan.append("GetDC")
+            return 101
+
+        def ReleaseDC(self, _hwnd, _hdc) -> int:
+            catatan.append("ReleaseDC")
+            return 1
+
+        def RegisterClassExW(self, _wc) -> int:
+            catatan.append("RegisterClassExW")
+            return 1
+
+        def CreateWindowExW(self, *_args) -> int:
+            catatan.append("CreateWindowExW")
+            return 202
+
+        def UpdateLayeredWindow(self, *_args) -> int:
+            catatan.append("UpdateLayeredWindow")
+            return 1
+
+        def SetWindowPos(self, *_args) -> int:
+            catatan.append("SetWindowPos")
+            return 1
+
+        def ShowWindow(self, _hwnd, cmd: int) -> int:
+            catatan.append(f"ShowWindow:{cmd}")
+            return 1
+
+        def DestroyWindow(self, _hwnd) -> int:
+            catatan.append("DestroyWindow")
+            return 1
+
+    class _Gdi32Mock:
+        def CreateCompatibleDC(self, _hdc) -> int:
+            catatan.append("CreateCompatibleDC")
+            return 303
+
+        def CreateDIBSection(self, _hdc, _bmi, _usage, ppvBits, _sec, _off) -> int:
+            catatan.append("CreateDIBSection")
+            ctypes.cast(ppvBits, ctypes.POINTER(ctypes.c_void_p)).contents.value = alamatDib
+            return 404
+
+        def SelectObject(self, _hdc, obj: int) -> int:
+            catatan.append(f"SelectObject:{obj}")
+            return 505
+
+        def DeleteObject(self, _obj) -> int:
+            catatan.append("DeleteObject")
+            return 1
+
+        def DeleteDC(self, _hdc) -> int:
+            catatan.append("DeleteDC")
+            return 1
+
+    class _Kernel32Mock:
+        def GetModuleHandleW(self, _name) -> int:
+            return 777
+
+    backend = _BackendLayeredWin32(
+        user32=_User32Mock(),
+        gdi32=_Gdi32Mock(),
+        kernel32=_Kernel32Mock(),
+    )
+    kanvas1 = np.full((32, 240, 4), 120, dtype=np.uint8)
+    kanvas2 = np.full((32, 240, 4), 210, dtype=np.uint8)
+
+    # tiga kali tampilkanFrame pada posisi sama hanya buat GDI & ShowWindow sekali
+    backend.tampilkanFrame(kanvas1, 100, 10, 228)
+    backend.tampilkanFrame(kanvas1, 100, 10, 150)
+    backend.tampilkanFrame(kanvas2, 100, 10, 76)
+
+    assert catatan.count("CreateCompatibleDC") == 1
+    assert catatan.count("CreateDIBSection") == 1
+    assert catatan.count("UpdateLayeredWindow") == 3
+    assert catatan.count("SetWindowPos") == 1
+    assert catatan.count("ShowWindow:4") == 1
+    assert bufferDib[0] == 210 and bufferDib[-1] == 210
+
+    # setelah sembunyikan, tampilkanFrame kembali memanggil ShowWindow & SetWindowPos tanpa buat ulang DIB
+    backend.sembunyikan()
+    backend.tampilkanFrame(kanvas1, 100, 10, 228)
+    assert catatan.count("CreateDIBSection") == 1
+    assert catatan.count("ShowWindow:0") == 1
+    assert catatan.count("ShowWindow:4") == 2
+
+    backend.tutup()
+    assert "SelectObject:505" in catatan
+    assert "DeleteObject" in catatan
+    assert "DeleteDC" in catatan
+    assert "DestroyWindow" in catatan

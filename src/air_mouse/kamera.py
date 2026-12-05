@@ -3,8 +3,10 @@ import threading
 from typing import Any, Callable
 
 import cv2
+import numpy as np
 
 _JEDA_BACA_GAGAL_DETIK = 0.01
+_JUMLAH_SLOT_BUFFER_FLIP = 3
 
 
 class ErrorKamera(RuntimeError):
@@ -52,6 +54,8 @@ class KameraThread:
         self._nomorFrame: int = 0
         self._sedangBacaFrame = False
         self._errorRuntime: ErrorKamera | None = None
+        self._bufferFlip: list[Any] = [None] * _JUMLAH_SLOT_BUFFER_FLIP
+        self._indeksBufferFlip = 0
 
     @property
     def sedangBerjalan(self) -> bool:
@@ -143,6 +147,11 @@ class KameraThread:
     def _aturPropertiCapture(self, cap: Any) -> None:
         if not hasattr(cap, "set"):
             return
+        # minta MJPG agar webcam tidak jatuh ke format YUY2 yang lambat
+        try:
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        except Exception:
+            pass
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self._lebar)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self._tinggi)
         cap.set(cv2.CAP_PROP_FPS, self._targetFps)
@@ -183,7 +192,15 @@ class KameraThread:
 
                 gagalBerturut = 0
                 if self._mirrorHorizontal:
-                    frame = cv2.flip(frame, 1)
+                    if hasattr(frame, "shape") and hasattr(frame, "dtype"):
+                        slot = self._bufferFlip[self._indeksBufferFlip]
+                        if slot is None or slot.shape != frame.shape or slot.dtype != frame.dtype:
+                            slot = np.empty(frame.shape, dtype=frame.dtype)
+                            self._bufferFlip[self._indeksBufferFlip] = slot
+                        self._indeksBufferFlip = (self._indeksBufferFlip + 1) % _JUMLAH_SLOT_BUFFER_FLIP
+                        frame = cv2.flip(frame, 1, dst=slot)
+                    else:
+                        frame = cv2.flip(frame, 1)
 
                 with self._kondisiFrame:
                     self._nomorFrame += 1
@@ -191,6 +208,8 @@ class KameraThread:
                     self._kondisiFrame.notify_all()
         finally:
             self._lepasCaptureJikaSama(capTerakhir)
+            self._bufferFlip = [None] * _JUMLAH_SLOT_BUFFER_FLIP
+            self._indeksBufferFlip = 0
             with self._kondisiFrame:
                 self._sedangBacaFrame = False
                 self._kondisiFrame.notify_all()
@@ -210,6 +229,8 @@ class KameraThread:
                     self._frameTerbaru = None
                     self._nomorFrame = 0
                     self._sedangBacaFrame = True
+                self._bufferFlip = [None] * _JUMLAH_SLOT_BUFFER_FLIP
+                self._indeksBufferFlip = 0
                 self._stopEvent.clear()
                 threadBaru = threading.Thread(
                     target=self._loopBaca,

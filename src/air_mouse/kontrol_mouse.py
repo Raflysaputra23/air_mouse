@@ -183,6 +183,10 @@ class KontrolMouseWin32:
         self._lebarLayar = lebar
         self._tinggiLayar = tinggi
         self._sedangDrag = False
+        self._eventInput = INPUT(type=INPUT_MOUSE)
+        self._ptrEventInput = ctypes.pointer(self._eventInput)
+        self._ukuranEventInput = ctypes.sizeof(INPUT)
+        self._koordinatAbsTerakhir: tuple[int, int] | None = None
 
     @property
     def lebarLayar(self) -> int:
@@ -202,19 +206,15 @@ class KontrolMouseWin32:
 
     def _kirimEventWin32(self, flags: int, dx: int, dy: int, mouseData: int) -> None:
         assert self._user32 is not None
-        eventInput = INPUT(
-            type=INPUT_MOUSE,
-            mi=MOUSEINPUT(
-                dx=dx,
-                dy=dy,
-                mouseData=mouseData & 0xFFFFFFFF,
-                dwFlags=flags,
-                time=0,
-                dwExtraInfo=0,
-            ),
-        )
+        mi = self._eventInput.mi
+        mi.dx = dx
+        mi.dy = dy
+        mi.mouseData = mouseData & 0xFFFFFFFF
+        mi.dwFlags = flags
+        mi.time = 0
+        mi.dwExtraInfo = 0
         terkirim = int(
-            self._user32.SendInput(1, ctypes.pointer(eventInput), ctypes.sizeof(INPUT))
+            self._user32.SendInput(1, self._ptrEventInput, self._ukuranEventInput)
         )
         self._inputTerblokir = terkirim == 0
 
@@ -227,6 +227,9 @@ class KontrolMouseWin32:
                     self._lebarLayar,
                     self._tinggiLayar,
                 )
+                koordinatBaru = (absX, absY)
+                if koordinatBaru == self._koordinatAbsTerakhir and not self._inputTerblokir:
+                    continue
                 flagPindah = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE
                 if self._pakaiSemuaMonitor:
                     flagPindah |= MOUSEEVENTF_VIRTUALDESK
@@ -236,6 +239,7 @@ class KontrolMouseWin32:
                     absY,
                     0,
                 )
+                self._koordinatAbsTerakhir = None if self._inputTerblokir else koordinatBaru
             elif isinstance(perintah, KlikKiri):
                 self._kirimEventFn(MOUSEEVENTF_LEFTDOWN, 0, 0, 0)
                 try:
@@ -263,6 +267,7 @@ class KontrolMouseWin32:
                 raise TypeError(f"Perintah aksi tidak dikenal: {type(perintah).__name__}")
 
     def lepasSemuaTombol(self) -> None:
+        self._koordinatAbsTerakhir = None
         if self._sedangDrag:
             try:
                 self._kirimEventFn(MOUSEEVENTF_LEFTUP, 0, 0, 0)

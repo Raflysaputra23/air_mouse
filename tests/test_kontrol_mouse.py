@@ -226,3 +226,55 @@ def test_uipi_terblokir_dan_mode_virtual_desktop(monkeypatch: pytest.MonkeyPatch
     )
     kontrolFlag.eksekusiPerintah([PindahKursor(1920, 540)])
     assert daftarFlag == [MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | 0x4000]
+
+
+def test_deduplikasi_pindah_kursor_dan_reuse_struct_input(monkeypatch: pytest.MonkeyPatch):
+    daftarPanggilan: list[tuple[int, int, int]] = []
+    hasilSendInput = [1, 1, 0, 1, 1]
+    alamatStruct: list[int] = []
+
+    class _FungsiMock:
+        def __init__(self, impl) -> None:
+            self._impl = impl
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args):
+            return self._impl(*args)
+
+    class _User32Mock:
+        def __init__(self) -> None:
+            self.SetProcessDpiAwarenessContext = _FungsiMock(lambda _ctx: 1)
+            self.SetProcessDPIAware = _FungsiMock(lambda: 1)
+            self.GetSystemMetrics = _FungsiMock(lambda idx: 1920 if idx == 0 else 1080)
+            self.SendInput = _FungsiMock(self._sendInput)
+
+        def _sendInput(self, _count, ptrInput, _ukuran) -> int:
+            alamatStruct.append(ctypes.addressof(ptrInput.contents))
+            mi = ptrInput.contents.mi
+            daftarPanggilan.append((mi.dwFlags, mi.dx, mi.dy))
+            return hasilSendInput.pop(0) if hasilSendInput else 1
+
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *args, **kwargs: _User32Mock())
+    kontrol = KontrolMouseWin32()
+    objInputAwal = kontrol._eventInput
+
+    # koordinat identik beruntun hanya dikirim sekali saat tidak terblokir
+    kontrol.eksekusiPerintah([PindahKursor(500, 400), PindahKursor(500, 400)])
+    assert len(daftarPanggilan) == 1
+
+    # koordinat berbeda tetap dikirim
+    kontrol.eksekusiPerintah([PindahKursor(600, 400)])
+    assert len(daftarPanggilan) == 2
+
+    # saat UIPI terblokir (SendInput=0), panggilan koordinat sama tetap dicoba ulang
+    kontrol.eksekusiPerintah([PindahKursor(700, 400), PindahKursor(700, 400)])
+    assert len(daftarPanggilan) == 4
+    assert kontrol.inputTerblokir is False
+
+    # setelah lepasSemuaTombol, koordinat sama harus dikirim lagi untuk sinkronisasi
+    kontrol.lepasSemuaTombol()
+    kontrol.eksekusiPerintah([PindahKursor(700, 400)])
+    assert len(daftarPanggilan) == 5
+    assert kontrol._eventInput is objInputAwal
+    assert len(set(alamatStruct)) == 1

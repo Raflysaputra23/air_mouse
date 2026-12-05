@@ -157,6 +157,7 @@ def test_kamera_thread_selalu_simpan_frame_terbaru():
         # verifikasi frame sudah di-mirror horizontal (kolom kiri berpindah ke paling kanan)
         assert int(frameTerbaru[0, -1, 0]) == 30
         assert int(frameTerbaru[0, 0, 0]) == 0
+        assert fakeCap.propertiDiatur[cv2.CAP_PROP_FOURCC] == cv2.VideoWriter_fourcc(*"MJPG")
         assert fakeCap.propertiDiatur[cv2.CAP_PROP_FRAME_WIDTH] == 640
         assert fakeCap.propertiDiatur[cv2.CAP_PROP_FRAME_HEIGHT] == 480
         assert fakeCap.propertiDiatur[cv2.CAP_PROP_FPS] == 30
@@ -168,6 +169,43 @@ def test_kamera_thread_selalu_simpan_frame_terbaru():
     assert fakeCap.jumlahRelease == 1
     kamera.berhenti()
     assert fakeCap.jumlahRelease == 1
+
+
+def test_kamera_fourcc_mjpg_fallback_dan_ring_buffer_flip():
+    daftarFrame = []
+    for nilai in (11, 22, 33, 44, 55):
+        f = np.zeros((4, 6, 3), dtype=np.uint8)
+        f[:, 0] = nilai
+        daftarFrame.append(f)
+
+    class _CaptureTolakFourcc(_FakeCapture):
+        def set(self, propId: int, nilai: float) -> bool:
+            if propId == cv2.CAP_PROP_FOURCC:
+                raise OSError("driver menolak fourcc")
+            return super().set(propId, nilai)
+
+    cap = _CaptureTolakFourcc(terbuka=True, daftarFrame=daftarFrame)
+    kamera = KameraThread(
+        indexKamera=0,
+        mirrorHorizontal=True,
+        bukaKameraFn=lambda _idx: cap,
+    )
+    kamera.mulai()
+    try:
+        batasWaktu = time.monotonic() + 2.0
+        frameTerbaru = None
+        nomorFrame = 0
+        while time.monotonic() < batasWaktu:
+            frameTerbaru, nomorFrame = kamera.ambilFrameTerbaru()
+            if nomorFrame >= 5:
+                break
+            time.sleep(0.005)
+        assert nomorFrame == 5
+        assert frameTerbaru is not None
+        assert int(frameTerbaru[0, -1, 0]) == 55
+        assert int(frameTerbaru[0, 0, 0]) == 0
+    finally:
+        kamera.berhenti()
 
 
 def test_kamera_fallback_backend_saat_dshow_gagal(monkeypatch):
@@ -622,7 +660,8 @@ def test_pelacak_tangan_opsi_mediapipe_tasks_tanpa_solutions(monkeypatch, tmp_pa
         assert len(opsiTertangkap) == 1
         opsi = opsiTertangkap[0]
         assert opsi.running_mode == modulPelacak.vision.RunningMode.VIDEO
-        assert opsi.num_hands == 2
+        assert opsi.num_hands == 1
+        assert pelacak.maksTangan == 1
         assert opsi.min_hand_detection_confidence == pytest.approx(0.65)
         assert opsi.min_hand_presence_confidence == pytest.approx(0.7)
         assert opsi.min_tracking_confidence == pytest.approx(0.75)
@@ -630,11 +669,30 @@ def test_pelacak_tangan_opsi_mediapipe_tasks_tanpa_solutions(monkeypatch, tmp_pa
 
         frameBgr = np.zeros((4, 4, 3), dtype=np.uint8)
         assert pelacak.prosesFrame(frameBgr, 50) is None
+        bufferPertama = pelacak._bufferRgb
+        assert bufferPertama is not None
         assert pelacak.prosesFrame(frameBgr, 50) is None
+        assert pelacak._bufferRgb is bufferPertama
+        assert pelacak.prosesFrame(np.zeros((6, 8, 3), dtype=np.uint8), 55) is None
+        assert pelacak._bufferRgb is not bufferPertama
+        assert pelacak._bufferRgb.shape == (6, 8, 3)
         assert pelacak.prosesFrame(None, 60) is None
-        assert [ts for _, ts in detektorDibuat[0].riwayatPanggilan] == [50, 51]
+        assert [ts for _, ts in detektorDibuat[0].riwayatPanggilan] == [50, 51, 55]
     finally:
         pelacak.tutup()
+        assert pelacak._bufferRgb is None
+
+    pelacakDua = PelacakTangan(pathModel=pathModel, maksTangan=2)
+    try:
+        assert len(opsiTertangkap) == 2
+        assert opsiTertangkap[1].num_hands == 2
+        assert pelacakDua.maksTangan == 2
+    finally:
+        pelacakDua.tutup()
+
+    for nilaiSalah in (0, 3, True):
+        with pytest.raises(ValueError, match="maksTangan"):
+            PelacakTangan(pathModel=pathModel, maksTangan=nilaiSalah)
 
     sumberPelacak = Path(modulPelacak.__file__).read_text(encoding="utf-8")
     pohonAst = ast.parse(sumberPelacak)

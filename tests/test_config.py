@@ -33,6 +33,9 @@ def test_default_config_sesuai_spec():
     assert cfg.invertScroll is False
     assert cfg.tampilMiniStatus is True
     assert cfg.durasiPudarMiniStatusMs == 2500
+    assert cfg.maksTangan == 1
+    assert cfg.jedaMasukIdleMs == 1500
+    assert cfg.intervalInferensiIdleMs == 85
 
 
 def test_muat_config_override_sebagian_json(tmp_path: Path):
@@ -121,6 +124,14 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"pakaiSemuaMonitor": "ya"},
         {"tampilMiniStatus": "ya"},
         {"durasiPudarMiniStatusMs": -1},
+        {"maksTangan": 0},
+        {"maksTangan": 3},
+        {"maksTangan": True},
+        {"maksTangan": "1"},
+        {"jedaMasukIdleMs": -1},
+        {"jedaMasukIdleMs": True},
+        {"intervalInferensiIdleMs": -1},
+        {"intervalInferensiIdleMs": True},
         [1, 2, 3],
     ]
     for indeks, isiJson in enumerate(kasusError):
@@ -133,3 +144,13 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
     fileSemuaMonitor.write_text(json.dumps({"pakaiSemuaMonitor": True}), encoding="utf-8")
     assert ConfigAplikasi().pakaiSemuaMonitor is False
     assert muatConfig(fileSemuaMonitor).pakaiSemuaMonitor is True
+
+    fileOpt = tmp_path / "opt.json"
+    fileOpt.write_text(
+        json.dumps({"maksTangan": 2, "jedaMasukIdleMs": 2000, "intervalInferensiIdleMs": 0}),
+        encoding="utf-8",
+    )
+    cfgOpt = muatConfig(fileOpt)
+    assert cfgOpt.maksTangan == 2
+    assert cfgOpt.jedaMasukIdleMs == 2000
+    assert cfgOpt.intervalInferensiIdleMs == 0

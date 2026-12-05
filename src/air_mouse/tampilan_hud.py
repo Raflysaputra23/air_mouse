@@ -62,6 +62,14 @@ def _validasiUkuranLayar(nama: str, nilai: int) -> int:
     return nilai
 
 
+_CACHE_HWND_JENDELA: dict[str, int] = {}
+_CACHE_BAR_GELAP: dict[tuple[int, int, Any], np.ndarray] = {}
+
+
+def _hapusCacheHwndJendela(namaJendela: str) -> None:
+    _CACHE_HWND_JENDELA.pop(namaJendela, None)
+
+
 def _apakahJendelaDiminimize(namaJendela: str) -> bool:
     global _FIND_WINDOW_USER32
     try:
@@ -71,10 +79,17 @@ def _apakahJendelaDiminimize(namaJendela: str) -> bool:
             user32.FindWindowW.restype = wintypes.HWND
             user32.IsIconic.argtypes = [wintypes.HWND]
             user32.IsIconic.restype = wintypes.BOOL
+            user32.IsWindow.argtypes = [wintypes.HWND]
+            user32.IsWindow.restype = wintypes.BOOL
             _FIND_WINDOW_USER32 = user32
-        hwnd = _FIND_WINDOW_USER32.FindWindowW(None, namaJendela)
-        if not hwnd:
-            return False
+        hwnd = _CACHE_HWND_JENDELA.get(namaJendela)
+        if not hwnd or not _FIND_WINDOW_USER32.IsWindow(hwnd):
+            hwnd = _FIND_WINDOW_USER32.FindWindowW(None, namaJendela)
+            if hwnd:
+                _CACHE_HWND_JENDELA[namaJendela] = int(hwnd)
+            else:
+                _CACHE_HWND_JENDELA.pop(namaJendela, None)
+                return False
         return bool(_FIND_WINDOW_USER32.IsIconic(hwnd))
     except Exception:
         return False
@@ -96,8 +111,14 @@ def _timpaBarSemiTransparan(
     if y1 <= y0:
         return
     potongan = kanvas[y0:y1]
-    lapisanGelap = np.empty_like(potongan)
-    lapisanGelap[:] = _WARNA_BAR_GELAP
+    kunciBuffer = (int(potongan.shape[0]), int(potongan.shape[1]), potongan.dtype)
+    lapisanGelap = _CACHE_BAR_GELAP.get(kunciBuffer)
+    if lapisanGelap is None:
+        if len(_CACHE_BAR_GELAP) >= 8:
+            _CACHE_BAR_GELAP.clear()
+        lapisanGelap = np.empty_like(potongan)
+        lapisanGelap[:] = _WARNA_BAR_GELAP
+        _CACHE_BAR_GELAP[kunciBuffer] = lapisanGelap
     cv2.addWeighted(lapisanGelap, _ALPHA_BAR_GELAP, potongan, 1.0 - _ALPHA_BAR_GELAP, 0.0, dst=potongan)
 
 
@@ -127,6 +148,8 @@ class TampilanHud:
         self._sedangTampil = bool(config.tampilHudAwal)
         self._jendelaTerbuka = False
         self._inputTerblokir = False
+        self._cacheUkuranLegenda: dict[tuple[str, int], tuple[float, int, int]] = {}
+        self._cacheUkuranBadge: dict[tuple[str, int], tuple[float, int, int]] = {}
         if overlayMini is not None:
             self._overlayMini = overlayMini
         elif getattr(config, "tampilMiniStatus", True):
@@ -249,14 +272,23 @@ class TampilanHud:
             else _WARNA_BADGE_STATUS.get(hasil.status, (55, 55, 60))
         )
         batasKananBadge = max(32, lebarHud - lebarFps - 20)
-        skalaBadge = 0.32
-        lebarTeksBadge = 0
-        tinggiTeksBadge = 0
-        for kandidatSkala in (0.45, 0.40, 0.35, 0.32):
-            (lebarTeksBadge, tinggiTeksBadge), _ = cv2.getTextSize(label, font, kandidatSkala, 1)
-            skalaBadge = kandidatSkala
-            if (8 + lebarTeksBadge + 14) <= batasKananBadge:
-                break
+        kunciBadge = (label, batasKananBadge)
+        ukuranBadge = self._cacheUkuranBadge.get(kunciBadge)
+        if ukuranBadge is None:
+            skalaBadge = 0.32
+            lebarTeksBadge = 0
+            tinggiTeksBadge = 0
+            for kandidatSkala in (0.45, 0.40, 0.35, 0.32):
+                (lebarTeksBadge, tinggiTeksBadge), _ = cv2.getTextSize(label, font, kandidatSkala, 1)
+                skalaBadge = kandidatSkala
+                if (8 + lebarTeksBadge + 14) <= batasKananBadge:
+                    break
+            if len(self._cacheUkuranBadge) >= 64:
+                self._cacheUkuranBadge.clear()
+            ukuranBadge = (skalaBadge, lebarTeksBadge, tinggiTeksBadge)
+            self._cacheUkuranBadge[kunciBadge] = ukuranBadge
+        else:
+            skalaBadge, lebarTeksBadge, tinggiTeksBadge = ukuranBadge
         kananBadge = max(24, min(batasKananBadge, 8 + lebarTeksBadge + 14))
         cv2.rectangle(kanvas, (8, 5), (kananBadge, 27), warnaBadge, -1)
         cv2.putText(
@@ -299,14 +331,21 @@ class TampilanHud:
         else:
             teksLegenda = "[F8] Pause  [F9] Hide  [F10] Quit"
             warnaLegenda = _WARNA_TEKS_TERANG
-        skalaLegenda = 0.32
-        lebarLegenda = 0
-        tinggiLegenda = 0
-        for kandidatSkala in (0.41, 0.36, 0.32):
-            (lebarLegenda, tinggiLegenda), _ = cv2.getTextSize(teksLegenda, font, kandidatSkala, 1)
-            skalaLegenda = kandidatSkala
-            if lebarLegenda <= (lebarHud - 16):
-                break
+        kunciLegenda = (teksLegenda, lebarHud)
+        ukuranLegenda = self._cacheUkuranLegenda.get(kunciLegenda)
+        if ukuranLegenda is None:
+            skalaLegenda = 0.32
+            lebarLegenda = 0
+            tinggiLegenda = 0
+            for kandidatSkala in (0.41, 0.36, 0.32):
+                (lebarLegenda, tinggiLegenda), _ = cv2.getTextSize(teksLegenda, font, kandidatSkala, 1)
+                skalaLegenda = kandidatSkala
+                if lebarLegenda <= (lebarHud - 16):
+                    break
+            ukuranLegenda = (skalaLegenda, lebarLegenda, tinggiLegenda)
+            self._cacheUkuranLegenda[kunciLegenda] = ukuranLegenda
+        else:
+            skalaLegenda, lebarLegenda, tinggiLegenda = ukuranLegenda
         xLegenda = max(8, (lebarHud - lebarLegenda) // 2)
         yLegenda = tinggiHud - _TINGGI_BAR_BAWAH + (_TINGGI_BAR_BAWAH + tinggiLegenda) // 2
         cv2.putText(
@@ -330,7 +369,7 @@ class TampilanHud:
     ) -> np.ndarray:
         lebarHud = self._config.lebarHud
         tinggiHud = self._config.tinggiHud
-        kanvas = cv2.resize(frameBgr, (lebarHud, tinggiHud), interpolation=cv2.INTER_AREA)
+        kanvas = cv2.resize(frameBgr, (lebarHud, tinggiHud), interpolation=cv2.INTER_LINEAR)
         statusTerblokir = self._inputTerblokir if inputTerblokir is None else bool(inputTerblokir)
 
         self._gambarActiveZone(kanvas, lebarHud, tinggiHud)
@@ -360,6 +399,7 @@ class TampilanHud:
         self._jendelaTerbuka = True
 
     def _hancurkanJendela(self) -> None:
+        _hapusCacheHwndJendela(self._namaJendela)
         if not self._jendelaTerbuka:
             return
         try:

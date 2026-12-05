@@ -10,6 +10,7 @@ import cv2
 import mediapipe as mp
 from mediapipe.tasks import python as mpPython
 from mediapipe.tasks.python import vision
+import numpy as np
 
 from air_mouse.mesin_gestur import DataTangan, StatusJari
 
@@ -746,6 +747,7 @@ class PelacakTangan:
         detector: Any = None,
         batasFrameLepasKunci: int = 5,
         jarakMaksKunciTangan: float = 0.35,
+        maksTangan: int = 1,
     ) -> None:
         self._minDeteksi = _validasiConfidence("minDeteksi", minDeteksi)
         self._minHadir = _validasiConfidence("minHadir", minHadir)
@@ -759,9 +761,13 @@ class PelacakTangan:
             or jarakMaksKunciTangan <= 0.0
         ):
             raise ValueError("jarakMaksKunciTangan harus lebih besar dari 0")
+        if isinstance(maksTangan, bool) or not isinstance(maksTangan, int) or maksTangan not in (1, 2):
+            raise ValueError("maksTangan harus bernilai 1 atau 2")
 
         self._batasFrameLepasKunci = batasFrameLepasKunci
         self._jarakMaksKunciTangan = float(jarakMaksKunciTangan)
+        self._maksTangan = maksTangan
+        self._bufferRgb: np.ndarray | None = None
         self._waktuTerakhirMs: int | None = None
         self._pusatTanganTerkunci: tuple[float, float] | None = None
         self._sisiTanganTerkunci: str | None = None
@@ -775,16 +781,20 @@ class PelacakTangan:
         if not pathTarget.is_file():
             raise FileNotFoundError(f"File model pelacak tangan tidak ditemukan: {pathTarget}")
 
-        # muat model lewat buffer bytes dan lacak hingga 2 tangan untuk penguncian internal
+        # muat model lewat buffer bytes sesuai jumlah tangan yang dilacak
         opsi = vision.HandLandmarkerOptions(
             base_options=mpPython.BaseOptions(model_asset_buffer=pathTarget.read_bytes()),
             running_mode=vision.RunningMode.VIDEO,
-            num_hands=2,
+            num_hands=self._maksTangan,
             min_hand_detection_confidence=self._minDeteksi,
             min_hand_presence_confidence=self._minHadir,
             min_tracking_confidence=self._minLacak,
         )
         self._detector = vision.HandLandmarker.create_from_options(opsi)
+
+    @property
+    def maksTangan(self) -> int:
+        return self._maksTangan
 
     def _resetKunciTangan(self) -> None:
         self._pusatTanganTerkunci = None
@@ -849,7 +859,19 @@ class PelacakTangan:
         bentuk = getattr(frameBgr, "shape", ())
         rasioAspek = float(bentuk[1]) / float(bentuk[0]) if len(bentuk) >= 2 and bentuk[0] > 0 else 1.0
 
-        frameRgb = cv2.cvtColor(frameBgr, cv2.COLOR_BGR2RGB)
+        tinggiFrame = int(bentuk[0]) if len(bentuk) >= 2 else 0
+        lebarFrame = int(bentuk[1]) if len(bentuk) >= 2 else 0
+        if tinggiFrame > 0 and lebarFrame > 0 and hasattr(frameBgr, "dtype"):
+            bentukRgb = (tinggiFrame, lebarFrame, 3)
+            if (
+                self._bufferRgb is None
+                or self._bufferRgb.shape != bentukRgb
+                or self._bufferRgb.dtype != frameBgr.dtype
+            ):
+                self._bufferRgb = np.empty(bentukRgb, dtype=frameBgr.dtype)
+            frameRgb = cv2.cvtColor(frameBgr, cv2.COLOR_BGR2RGB, dst=self._bufferRgb)
+        else:
+            frameRgb = cv2.cvtColor(frameBgr, cv2.COLOR_BGR2RGB)
         mpImage = mp.Image(image_format=mp.ImageFormat.SRGB, data=frameRgb)
 
         waktuTarget = int(waktuMs)
@@ -877,6 +899,7 @@ class PelacakTangan:
 
     def tutup(self) -> None:
         self._resetKunciTangan()
+        self._bufferRgb = None
         if self._detector is not None:
             if hasattr(self._detector, "close"):
                 self._detector.close()

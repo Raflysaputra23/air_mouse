@@ -793,3 +793,90 @@ def test_main_berhenti_rapi_saat_diminta_berhenti_oleh_toggle():
     assert komponen["mouse"].jumlahLepasSemua == 1
     assert komponen["kamera"].jumlahBerhenti == 1
     assert komponen["hud"].jumlahTutup == 1
+
+
+def test_main_adaptive_idle_throttling_tanpa_tangan_dan_pause(monkeypatch: pytest.MonkeyPatch):
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    dataTangan = _buatDataTanganContoh()
+
+    # garis waktu deterministik (ms):
+    # frame 1..2: 0..20ms tanpa tangan -> langsung masuk timer idle (0ms)
+    # frame 3..5: 1510, 1530, 1560 -> melewati jedaMasukIdleMs(1500), 1530 & 1560 di-throttle (<85ms dari 1510)
+    # frame 6: 1600 -> evaluasi lagi (>=85ms), muncul tangan -> keluar idle
+    # frame 7..9: 1620, 1640, 1660 -> status PAUSE progres=0, 1640 & 1660 di-throttle
+    # frame 10: 1680 + hotkey TOGGLE_PAUSE -> frame 11 (1695) wajib dievaluasi penuh (tanpa tunggu 85ms)
+    waktuNsAntrean = [
+        0, 0,
+        20_000_000, 20_000_000,
+        1_510_000_000, 1_510_000_000,
+        1_530_000_000, 1_530_000_000,
+        1_560_000_000, 1_560_000_000,
+        1_600_000_000, 1_600_000_000,
+        1_620_000_000, 1_620_000_000,
+        1_640_000_000, 1_640_000_000,
+        1_660_000_000, 1_660_000_000,
+        1_680_000_000, 1_680_000_000,
+        1_695_000_000, 1_695_000_000,
+    ]
+    monkeypatch.setattr(
+        "air_mouse.main.time.monotonic_ns",
+        lambda: waktuNsAntrean.pop(0) if waktuNsAntrean else 2_000_000_000,
+    )
+
+    daftarFrame = [(frame, idx) for idx in range(1, 12)]
+    hasilMesin = [
+        _buatHasil(StatusGestur.TIDAK_ADA_TANGAN),  # frame 1 (0ms)
+        _buatHasil(StatusGestur.TIDAK_ADA_TANGAN),  # frame 2 (20ms)
+        _buatHasil(StatusGestur.TIDAK_ADA_TANGAN),  # frame 3 (1510ms) -> setelah ini 1530, 1560 di-skip
+        _buatHasil(StatusGestur.GERAK),             # frame 6 (1600ms) -> tangan masuk
+        _buatHasil(StatusGestur.PAUSE),             # frame 7 (1620ms) -> masuk pause
+        _buatHasil(StatusGestur.GERAK),             # frame 10 (1680ms, di-toggle pause -> harus dievaluasi)
+        _buatHasil(StatusGestur.GERAK),             # frame 11 (1695ms, tetap dievaluasi penuh)
+    ]
+    komponen = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu(daftarFrame),
+        "pelacak": _PelacakPalsu([None, None, None, dataTangan, None, dataTangan, dataTangan]),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(hasilMesin),
+        "hotkey": _HotkeyPalsu(
+            [[], [], [], [], [], [], [], [], [], [AksiHotkey.TOGGLE_PAUSE], []]
+        ),
+        "hud": _HudPalsu([None] * 10 + ["quit"]),
+    }
+
+    assert jalankanAplikasi(["--tanpa-hud"], pabrikKomponen=lambda cfg: komponen) == 0
+    # dari 11 frame, 4 frame idle (1530, 1560, 1640, 1660) di-throttle -> 7 inferensi, tetapi semua 11 HUD tetap dirender
+    assert komponen["pelacak"].jumlahProses == 7
+    assert komponen["mesin"].jumlahEvaluasi == 7
+    assert komponen["hud"].jumlahTampilkan == 11
+
+
+def test_hud_cache_hwnd_minimize(monkeypatch: pytest.MonkeyPatch):
+    panggilanFind: list[str] = []
+    validasiWindow: list[int] = [1, 1, 1]
+    nilaiIconic: list[int] = [0, 1, 1]
+
+    class _User32Fake:
+        def FindWindowW(self, _cls, nama: str) -> int:
+            panggilanFind.append(nama)
+            return 888
+
+        def IsWindow(self, _hwnd: int) -> int:
+            return validasiWindow.pop(0) if validasiWindow else 1
+
+        def IsIconic(self, _hwnd: int) -> int:
+            return nilaiIconic.pop(0) if nilaiIconic else 0
+
+    modulHud._hapusCacheHwndJendela("Air Mouse HUD Test")
+    monkeypatch.setattr(modulHud, "_FIND_WINDOW_USER32", _User32Fake())
+
+    assert modulHud._apakahJendelaDiminimize("Air Mouse HUD Test") is False
+    assert modulHud._apakahJendelaDiminimize("Air Mouse HUD Test") is True
+    assert len(panggilanFind) == 1
+
+    # setelah cache dihapus, FindWindowW dipanggil lagi
+    modulHud._hapusCacheHwndJendela("Air Mouse HUD Test")
+    assert modulHud._apakahJendelaDiminimize("Air Mouse HUD Test") is True
+    assert len(panggilanFind) == 2
+    modulHud._hapusCacheHwndJendela("Air Mouse HUD Test")

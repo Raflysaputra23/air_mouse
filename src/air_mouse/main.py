@@ -12,7 +12,7 @@ from air_mouse.hotkey_global import AksiHotkey, ListenerHotkeyGlobal
 from air_mouse.kamera import ErrorKamera, KameraThread
 from air_mouse.kinerja_win32 import PengaturKinerjaWin32
 from air_mouse.kontrol_mouse import KontrolMouseWin32
-from air_mouse.mesin_gestur import MesinGestur, StatusGestur
+from air_mouse.mesin_gestur import HasilEvaluasi, MesinGestur, StatusGestur
 from air_mouse.pelacak_tangan import PelacakTangan, pastikanModelTersedia
 from air_mouse.pengendali_instance import PengendaliInstance
 from air_mouse.tampilan_hud import TampilanHud
@@ -55,6 +55,7 @@ def _buatKomponenBawaan(config: ConfigAplikasi) -> dict[str, Any]:
     pelacak = PelacakTangan(
         pathModel,
         batasFrameLepasKunci=config.batasFrameLepasKunciTangan,
+        maksTangan=config.maksTangan,
     )
     kamera = KameraThread(
         indexKamera=config.indexKamera,
@@ -123,6 +124,9 @@ def _jalankanLoopUtama(
 ) -> None:
     nomorFrameTerakhir = 0
     statusSebelumnya = StatusGestur.TIDAK_ADA_TANGAN
+    hasilTerakhir: HasilEvaluasi | None = None
+    waktuMulaiTanpaTanganMs: int | None = None
+    waktuInferensiTerakhirMs: int | None = None
     fpsHalus = 0.0
     waktuFrameSebelumnya: float | None = None
 
@@ -136,6 +140,8 @@ def _jalankanLoopUtama(
                 perintahPause = mesin.togglePauseManual(waktuMs)
                 mouse.eksekusiPerintah(perintahPause)
                 filterHalus.reset()
+                waktuInferensiTerakhirMs = None
+                waktuMulaiTanpaTanganMs = None
             elif aksi == AksiHotkey.TOGGLE_HUD:
                 hud.toggleTampil()
             elif aksi == AksiHotkey.KELUAR:
@@ -174,35 +180,66 @@ def _jalankanLoopUtama(
         waktuFrameSebelumnya = waktuSekarang
 
         waktuMs = time.monotonic_ns() // 1_000_000
-        dataTangan = pelacak.prosesFrame(frame, waktuMs)
+        dalamIdleTanpaTangan = (
+            statusSebelumnya == StatusGestur.TIDAK_ADA_TANGAN
+            and waktuMulaiTanpaTanganMs is not None
+            and (waktuMs - waktuMulaiTanpaTanganMs) >= config.jedaMasukIdleMs
+        )
+        dalamIdlePause = (
+            statusSebelumnya == StatusGestur.PAUSE
+            and hasilTerakhir is not None
+            and hasilTerakhir.progresPause <= 0.0
+        )
+        bolehLewatiInferensi = (
+            config.intervalInferensiIdleMs > 0
+            and hasilTerakhir is not None
+            and waktuInferensiTerakhirMs is not None
+            and (dalamIdleTanpaTangan or dalamIdlePause)
+            and (waktuMs - waktuInferensiTerakhirMs) < config.intervalInferensiIdleMs
+        )
 
-        posisiLayar: tuple[int, int] | None = None
-        if dataTangan is not None and len(dataTangan.titikLandmark) >= 21:
-            ujungTelunjuk = dataTangan.titikLandmark[8]
-            xMentah, yMentah = petakanKeLayarHalus(
-                ujungTelunjuk[0],
-                ujungTelunjuk[1],
-                config.areaAktif,
-                mouse.lebarLayar,
-                mouse.tinggiLayar,
-            )
-            # reset filter saat tangan masuk atau keluar dari gestur non-kursor agar tidak melompat
-            if statusSebelumnya in (
-                StatusGestur.TIDAK_ADA_TANGAN,
-                StatusGestur.PAUSE,
-                StatusGestur.DIAM,
-                StatusGestur.SCROLL,
-                StatusGestur.SIAP_CUBIT,
-                StatusGestur.CUBIT_KIRI_TAHAN,
-                StatusGestur.CUBIT_KANAN,
-            ):
-                filterHalus.reset()
-            xHalus, yHalus = filterHalus.saring(xMentah, yMentah, waktuMs / 1000.0)
-            posisiLayar = (int(round(xHalus)), int(round(yHalus)))
+        if bolehLewatiInferensi:
+            assert hasilTerakhir is not None
+            dataTangan = None
+            hasil = hasilTerakhir
+        else:
+            dataTangan = pelacak.prosesFrame(frame, waktuMs)
 
-        hasil = mesin.evaluasi(dataTangan, posisiLayar, waktuMs)
-        statusSebelumnya = hasil.status
-        mouse.eksekusiPerintah(hasil.daftarPerintah)
+            posisiLayar: tuple[int, int] | None = None
+            if dataTangan is not None and len(dataTangan.titikLandmark) >= 21:
+                ujungTelunjuk = dataTangan.titikLandmark[8]
+                xMentah, yMentah = petakanKeLayarHalus(
+                    ujungTelunjuk[0],
+                    ujungTelunjuk[1],
+                    config.areaAktif,
+                    mouse.lebarLayar,
+                    mouse.tinggiLayar,
+                )
+                # reset filter saat tangan masuk atau keluar dari gestur non-kursor agar tidak melompat
+                if statusSebelumnya in (
+                    StatusGestur.TIDAK_ADA_TANGAN,
+                    StatusGestur.PAUSE,
+                    StatusGestur.DIAM,
+                    StatusGestur.SCROLL,
+                    StatusGestur.SIAP_CUBIT,
+                    StatusGestur.CUBIT_KIRI_TAHAN,
+                    StatusGestur.CUBIT_KANAN,
+                ):
+                    filterHalus.reset()
+                xHalus, yHalus = filterHalus.saring(xMentah, yMentah, waktuMs / 1000.0)
+                posisiLayar = (int(round(xHalus)), int(round(yHalus)))
+
+            hasil = mesin.evaluasi(dataTangan, posisiLayar, waktuMs)
+            statusSebelumnya = hasil.status
+            hasilTerakhir = hasil
+            waktuInferensiTerakhirMs = waktuMs
+            if hasil.status == StatusGestur.TIDAK_ADA_TANGAN:
+                if waktuMulaiTanpaTanganMs is None:
+                    waktuMulaiTanpaTanganMs = waktuMs
+            else:
+                waktuMulaiTanpaTanganMs = None
+            mouse.eksekusiPerintah(hasil.daftarPerintah)
+
         if hasattr(hud, "aturInputTerblokir"):
             hud.aturInputTerblokir(getattr(mouse, "inputTerblokir", False))
 

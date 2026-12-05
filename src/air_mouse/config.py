@@ -78,6 +78,9 @@ class ConfigAplikasi:
     tampilHudAwal: bool = True
     tampilMiniStatus: bool = True
     durasiPudarMiniStatusMs: int = 2500
+    maksTangan: int = 1
+    jedaMasukIdleMs: int = 1500
+    intervalInferensiIdleMs: int = 85
     pathModel: str = "models/hand_landmarker.task"
 
     def __post_init__(self) -> None:
@@ -101,6 +104,9 @@ class ConfigAplikasi:
             "lebarHud",
             "tinggiHud",
             "durasiPudarMiniStatusMs",
+            "maksTangan",
+            "jedaMasukIdleMs",
+            "intervalInferensiIdleMs",
         )
         for namaField in fieldInt:
             _validasiAngka(namaField, getattr(self, namaField), wajibInt=True)
@@ -144,6 +150,10 @@ class ConfigAplikasi:
             raise ValueError("Dimensi HUD harus lebih besar dari 0")
         if self.durasiPudarMiniStatusMs < 0:
             raise ValueError("durasiPudarMiniStatusMs tidak boleh negatif")
+        if self.maksTangan not in (1, 2):
+            raise ValueError("maksTangan harus bernilai 1 atau 2")
+        if self.jedaMasukIdleMs < 0 or self.intervalInferensiIdleMs < 0:
+            raise ValueError("Parameter idle tidak boleh negatif")
 
         # validasi histeresis gestur agar state machine tidak berosilasi
         if not (0.0 < self.ambangCubitMasuk < self.ambangCubitKeluar <= self.ambangPreCubit):

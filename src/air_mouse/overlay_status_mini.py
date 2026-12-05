@@ -210,15 +210,32 @@ def renderKanvasMiniBgra(
 
 class _BackendLayeredWin32:
     # backend native Win32 tanpa fokus dan tembus klik untuk mini status overlay
-    def __init__(self) -> None:
-        self._user32 = ctypes.WinDLL("user32", use_last_error=True)
-        self._gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
-        self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        self._konfigurasiFungsiWin32()
+    def __init__(
+        self,
+        *,
+        user32: Any | None = None,
+        gdi32: Any | None = None,
+        kernel32: Any | None = None,
+    ) -> None:
+        pakaiDllAsli = user32 is None and gdi32 is None and kernel32 is None
+        self._user32 = user32 if user32 is not None else ctypes.WinDLL("user32", use_last_error=True)
+        self._gdi32 = gdi32 if gdi32 is not None else ctypes.WinDLL("gdi32", use_last_error=True)
+        self._kernel32 = kernel32 if kernel32 is not None else ctypes.WinDLL("kernel32", use_last_error=True)
+        if pakaiDllAsli:
+            self._konfigurasiFungsiWin32()
         self._hwnd: int | None = None
         self._hInstance = self._kernel32.GetModuleHandleW(None)
         self._wndProcRef = _WNDPROC(self._wndProc)
         self._kelasTerdaftar = False
+        self._hdcMem: Any = None
+        self._hBitmap: Any = None
+        self._hBitmapLama: Any = None
+        self._ptrBits: int = 0
+        self._ukuranBitmap: tuple[int, int] | None = None
+        self._jendelaTerlihat = False
+        self._posisiTerakhir: tuple[int, int] | None = None
+        self._pesanMsg = wintypes.MSG()
+        self._ptrPesanMsg = ctypes.pointer(self._pesanMsg)
 
     def _konfigurasiFungsiWin32(self) -> None:
         u = self._user32
@@ -371,6 +388,59 @@ class _BackendLayeredWin32:
         except Exception:
             return None
 
+    def _lepasPermukaanGdi(self) -> None:
+        if self._hdcMem and self._hBitmapLama:
+            self._gdi32.SelectObject(self._hdcMem, self._hBitmapLama)
+        if self._hBitmap:
+            self._gdi32.DeleteObject(self._hBitmap)
+        if self._hdcMem:
+            self._gdi32.DeleteDC(self._hdcMem)
+        self._hdcMem = None
+        self._hBitmap = None
+        self._hBitmapLama = None
+        self._ptrBits = 0
+        self._ukuranBitmap = None
+
+    def _pastikanPermukaanGdi(self, hdcLayar: Any, lebar: int, tinggi: int) -> bool:
+        if self._hdcMem and self._hBitmap and self._ptrBits and self._ukuranBitmap == (lebar, tinggi):
+            return True
+
+        self._lepasPermukaanGdi()
+        hdcMem = self._gdi32.CreateCompatibleDC(hdcLayar)
+        if not hdcMem:
+            return False
+
+        bmi = _BITMAPINFOHEADER()
+        bmi.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
+        bmi.biWidth = lebar
+        bmi.biHeight = -tinggi
+        bmi.biPlanes = 1
+        bmi.biBitCount = 32
+        bmi.biCompression = 0
+
+        ptrBits = ctypes.c_void_p()
+        hBitmap = self._gdi32.CreateDIBSection(
+            hdcMem,
+            ctypes.byref(bmi),
+            0,
+            ctypes.byref(ptrBits),
+            None,
+            0,
+        )
+        if not hBitmap or not ptrBits.value:
+            if hBitmap:
+                self._gdi32.DeleteObject(hBitmap)
+            self._gdi32.DeleteDC(hdcMem)
+            return False
+
+        hBitmapLama = self._gdi32.SelectObject(hdcMem, hBitmap)
+        self._hdcMem = hdcMem
+        self._hBitmap = hBitmap
+        self._hBitmapLama = hBitmapLama
+        self._ptrBits = int(ptrBits.value)
+        self._ukuranBitmap = (lebar, tinggi)
+        return True
+
     def tampilkanFrame(
         self,
         kanvasBgra: np.ndarray,
@@ -384,36 +454,12 @@ class _BackendLayeredWin32:
             return
 
         hdcLayar = self._user32.GetDC(None)
-        hdcMem = None
-        hBitmap = None
-        hBitmapLama = None
         try:
-            hdcMem = self._gdi32.CreateCompatibleDC(hdcLayar)
-            if not hdcMem:
-                return
-            bmi = _BITMAPINFOHEADER()
-            bmi.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
-            bmi.biWidth = lebar
-            bmi.biHeight = -tinggi
-            bmi.biPlanes = 1
-            bmi.biBitCount = 32
-            bmi.biCompression = 0
-
-            ptrBits = ctypes.c_void_p()
-            hBitmap = self._gdi32.CreateDIBSection(
-                hdcMem,
-                ctypes.byref(bmi),
-                0,
-                ctypes.byref(ptrBits),
-                None,
-                0,
-            )
-            if not hBitmap or not ptrBits.value:
+            if not self._pastikanPermukaanGdi(hdcLayar, lebar, tinggi):
                 return
 
-            dataBytes = np.ascontiguousarray(kanvasBgra).tobytes()
-            ctypes.memmove(ptrBits.value, dataBytes, len(dataBytes))
-            hBitmapLama = self._gdi32.SelectObject(hdcMem, hBitmap)
+            kanvasKontigu = np.ascontiguousarray(kanvasBgra)
+            ctypes.memmove(self._ptrBits, kanvasKontigu.ctypes.data, kanvasKontigu.nbytes)
 
             ptDst = wintypes.POINT(posX, posY)
             ukuran = wintypes.SIZE(lebar, tinggi)
@@ -425,51 +471,50 @@ class _BackendLayeredWin32:
                 hdcLayar,
                 ctypes.byref(ptDst),
                 ctypes.byref(ukuran),
-                hdcMem,
+                self._hdcMem,
                 ctypes.byref(ptSrc),
                 0,
                 ctypes.byref(blend),
                 _ULW_ALPHA,
             )
-            self._user32.SetWindowPos(
-                hwnd,
-                wintypes.HWND(-1),
-                posX,
-                posY,
-                lebar,
-                tinggi,
-                _SWP_NOACTIVATE | _SWP_SHOWWINDOW | _SWP_NOSIZE | _SWP_NOMOVE,
-            )
-            self._user32.ShowWindow(hwnd, _SW_SHOWNOACTIVATE)
+            if (not self._jendelaTerlihat) or (self._posisiTerakhir != (posX, posY)):
+                self._user32.SetWindowPos(
+                    hwnd,
+                    wintypes.HWND(-1),
+                    posX,
+                    posY,
+                    lebar,
+                    tinggi,
+                    _SWP_NOACTIVATE | _SWP_SHOWWINDOW | _SWP_NOSIZE | _SWP_NOMOVE,
+                )
+                self._user32.ShowWindow(hwnd, _SW_SHOWNOACTIVATE)
+                self._jendelaTerlihat = True
+                self._posisiTerakhir = (posX, posY)
         finally:
-            if hdcMem and hBitmapLama:
-                self._gdi32.SelectObject(hdcMem, hBitmapLama)
-            if hBitmap:
-                self._gdi32.DeleteObject(hBitmap)
-            if hdcMem:
-                self._gdi32.DeleteDC(hdcMem)
             if hdcLayar:
                 self._user32.ReleaseDC(None, hdcLayar)
 
     def pompaPesan(self) -> None:
         if self._hwnd is None:
             return
-        pesan = wintypes.MSG()
-        ptrPesan = ctypes.pointer(pesan)
         for _ in range(16):
-            if not self._user32.PeekMessageW(ptrPesan, self._hwnd, 0, 0, _PM_REMOVE):
+            if not self._user32.PeekMessageW(self._ptrPesanMsg, self._hwnd, 0, 0, _PM_REMOVE):
                 break
-            self._user32.TranslateMessage(ptrPesan)
-            self._user32.DispatchMessageW(ptrPesan)
+            self._user32.TranslateMessage(self._ptrPesanMsg)
+            self._user32.DispatchMessageW(self._ptrPesanMsg)
 
     def sembunyikan(self) -> None:
         if self._hwnd is not None:
             self._user32.ShowWindow(self._hwnd, _SW_HIDE)
+        self._jendelaTerlihat = False
 
     def tutup(self) -> None:
+        self._lepasPermukaanGdi()
         if self._hwnd is not None:
             self._user32.DestroyWindow(self._hwnd)
             self._hwnd = None
+        self._jendelaTerlihat = False
+        self._posisiTerakhir = None
 
 
 class OverlayStatusMini:
