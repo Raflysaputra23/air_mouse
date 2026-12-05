@@ -359,6 +359,7 @@ def test_hitung_status_jari_lurus_dan_terlipat():
         manisLurus=False,
         kelingkingLurus=False,
         jempolLurus=False,
+        menggenggam=True,
     )
 
     landmarkPipBerimpit = list(landmarkTelunjuk)
@@ -399,6 +400,26 @@ def test_telapak_lemes_kebawah_miring_dan_melengkung_tidak_terangkat():
     landmarkJempolTurun[3] = (0.31, 0.65, 0.0)
     landmarkJempolTurun[4] = (0.26, 0.68, 0.0)
     assert hitungStatusJari(landmarkJempolTurun).telapakTerangkat is False
+
+
+def test_deteksi_menggenggam_penuh_vs_cubit_klik_kiri_miring_depan():
+    # kepalan penuh dengan jempol melintang di depan jari tengah
+    landmarkKepalDepan = _buatLandmarkTangan(jempolLurus=False)
+    landmarkKepalDepan[4] = (0.50, 0.48, 0.0)
+    assert hitungStatusJari(landmarkKepalDepan).menggenggam is True
+
+    # kepalan penuh dengan jempol berada di samping telapak
+    landmarkKepalSamping = _buatLandmarkTangan(jempolLurus=False)
+    landmarkKepalSamping[4] = (0.38, 0.57, 0.0)
+    assert hitungStatusJari(landmarkKepalSamping).menggenggam is True
+
+    # postur cubit klik kiri di depan telapak (tengah-kelingking terlipat, telunjuk & jempol menjulur)
+    landmarkCubit = _buatLandmarkTangan(jempolLurus=True)
+    landmarkCubit[6] = (0.43, 0.44, 0.0)
+    landmarkCubit[7] = (0.40, 0.46, 0.0)
+    landmarkCubit[8] = (0.37, 0.49, 0.0)
+    landmarkCubit[4] = (0.36, 0.50, 0.0)
+    assert hitungStatusJari(landmarkCubit).menggenggam is False
 
 
 def test_hitung_status_jari_tolak_jari_hampir_menggenggam():

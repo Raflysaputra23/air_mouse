@@ -42,6 +42,7 @@ class StatusJari:
     kelingkingLurus: bool
     jempolLurus: bool = True
     telapakTerangkat: bool = False
+    menggenggam: bool = False
 
 
 @dataclass(frozen=True)
@@ -598,6 +599,14 @@ class MesinGestur:
         statusJari = dataTangan.statusJari
         landmark = dataTangan.titikLandmark
         pusatTelapak = _hitungPusatTelapakStabil(landmark)
+
+        # kepalan penuh tanpa jari terangkat menahan kursor tetap DIAM untuk membenahi posisi tangan
+        if statusJari.menggenggam:
+            perintahKepal: list[PerintahAksi] = (
+                [LepasDrag()] if self._statusSekarang == StatusGestur.DRAG else []
+            )
+            self._resetStateAktif(resetRiwayatKlik=True)
+            return self._buatHasil(StatusGestur.DIAM, perintahKepal, rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         # DRAG kebal terhadap telapak-pause agar drag lama tidak terputus
         if self._statusSekarang == StatusGestur.DRAG:

@@ -59,6 +59,14 @@ JARI_EMPAT_TANPA_JEMPOL = StatusJari(
     kelingkingLurus=True,
     jempolLurus=False,
 )
+JARI_MENGGENGGAM = StatusJari(
+    telunjukLurus=False,
+    tengahLurus=False,
+    manisLurus=False,
+    kelingkingLurus=False,
+    jempolLurus=False,
+    menggenggam=True,
+)
 
 
 def buatDataTangan(
@@ -921,3 +929,84 @@ def test_closing_freeze_dan_rollback_anchor_saat_cubit_cepat():
     hasilKlikDbl = mesinDbl.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (405, 470), 380)
     assert hasilKlikDbl.daftarPerintah == [KlikKiri()]
     assert hasilKlikDbl.labelHud == "DBL-CLICK"
+
+
+def test_menggenggam_selalu_diam_meski_jempol_dekat_telunjuk_dan_tidak_rusak_cubit_kiri():
+    mesin = MesinGestur(ConfigAplikasi())
+
+    # kepalan penuh walau jarak jempol-telunjuk sangat dekat (0.14) wajib tetap DIAM selama digeser
+    for indeks, waktuMs in enumerate((100, 150, 250, 450, 650)):
+        hasilKepal = mesin.evaluasi(
+            buatDataTangan(0.14, 0.80, JARI_MENGGENGGAM),
+            (300 + indeks * 50, 300 + indeks * 20),
+            waktuMs,
+        )
+        assert hasilKepal.status == StatusGestur.DIAM
+        assert hasilKepal.daftarPerintah == []
+
+    # saat DRAG lalu menggenggam penuh -> langsung melepas drag dan masuk DIAM
+    mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (400, 400), 700)
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 720)
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 750)
+    assert mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 1120).status == StatusGestur.DRAG
+
+    hasilKepalLepasDrag = mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_MENGGENGGAM), (420, 420), 1150)
+    assert hasilKepalLepasDrag.status == StatusGestur.DIAM
+    assert hasilKepalLepasDrag.daftarPerintah == [LepasDrag()]
+
+    # integrasi ekstrakDataTangan: tangan menggenggam rapat tidak memicu cubit, cubit miring depan tetap klik kiri
+    landmarkKepalRapat: list[tuple[float, float, float]] = [(0.5, 0.8, 0.0)] * 21
+    landmarkKepalRapat[0] = (0.50, 0.80, 0.0)
+    landmarkKepalRapat[1] = (0.42, 0.72, 0.0)
+    landmarkKepalRapat[2] = (0.39, 0.65, 0.0)
+    landmarkKepalRapat[3] = (0.42, 0.60, 0.0)
+    landmarkKepalRapat[4] = (0.45, 0.58, 0.0)
+    landmarkKepalRapat[5] = (0.44, 0.58, 0.0)
+    landmarkKepalRapat[6] = (0.44, 0.45, 0.0)
+    landmarkKepalRapat[7] = (0.44, 0.53, 0.0)
+    landmarkKepalRapat[8] = (0.44, 0.60, 0.0)
+    landmarkKepalRapat[9] = (0.50, 0.56, 0.0)
+    landmarkKepalRapat[10] = (0.50, 0.43, 0.0)
+    landmarkKepalRapat[11] = (0.50, 0.52, 0.0)
+    landmarkKepalRapat[12] = (0.50, 0.59, 0.0)
+    landmarkKepalRapat[13] = (0.56, 0.58, 0.0)
+    landmarkKepalRapat[14] = (0.56, 0.46, 0.0)
+    landmarkKepalRapat[15] = (0.56, 0.54, 0.0)
+    landmarkKepalRapat[16] = (0.56, 0.61, 0.0)
+    landmarkKepalRapat[17] = (0.62, 0.61, 0.0)
+    landmarkKepalRapat[18] = (0.62, 0.50, 0.0)
+    landmarkKepalRapat[19] = (0.62, 0.57, 0.0)
+    landmarkKepalRapat[20] = (0.62, 0.64, 0.0)
+
+    mesinIntegrasi = MesinGestur(ConfigAplikasi())
+    for waktuKepal in (100, 140, 220):
+        dataKepal = ekstrakDataTangan(landmarkKepalRapat, waktuMs=waktuKepal)
+        assert dataKepal is not None
+        hasilDiam = mesinIntegrasi.evaluasi(dataKepal, (500, 500), waktuKepal)
+        assert hasilDiam.status == StatusGestur.DIAM
+        assert hasilDiam.daftarPerintah == []
+
+    # ganti ke postur cubit klik kiri di depan telapak -> tetap sukses KlikKiri saat lepas
+    landmarkCubitDepan = list(landmarkKepalRapat)
+    landmarkCubitDepan[6] = (0.43, 0.44, 0.0)
+    landmarkCubitDepan[7] = (0.40, 0.46, 0.0)
+    landmarkCubitDepan[8] = (0.37, 0.49, 0.0)
+    landmarkCubitDepan[3] = (0.37, 0.54, 0.0)
+    landmarkCubitDepan[4] = (0.35, 0.50, 0.0)
+
+    dataCubit1 = ekstrakDataTangan(landmarkCubitDepan, waktuMs=300)
+    dataCubit2 = ekstrakDataTangan(landmarkCubitDepan, waktuMs=340)
+    assert dataCubit1 is not None and dataCubit2 is not None
+    assert mesinIntegrasi.evaluasi(dataCubit1, (500, 500), 300).status == StatusGestur.SIAP_CUBIT
+    assert mesinIntegrasi.evaluasi(dataCubit2, (500, 500), 340).status == StatusGestur.CUBIT_KIRI_TAHAN
+
+    landmarkBuka = list(landmarkKepalRapat)
+    landmarkBuka[3] = (0.31, 0.58, 0.0)
+    landmarkBuka[4] = (0.26, 0.52, 0.0)
+    landmarkBuka[7] = (0.44, 0.35, 0.0)
+    landmarkBuka[8] = (0.44, 0.25, 0.0)
+    dataBuka = ekstrakDataTangan(landmarkBuka, waktuMs=380)
+    assert dataBuka is not None
+    hasilKlik = mesinIntegrasi.evaluasi(dataBuka, (500, 500), 380)
+    assert hasilKlik.status == StatusGestur.GERAK
+    assert hasilKlik.daftarPerintah == [KlikKiri()]

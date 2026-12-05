@@ -39,7 +39,7 @@ uv run air-mouse --tanpa-hud
 | Gestur | Posisi Tangan | Aksi Mouse |
 |---|---|---|
 | Gerak Kursor (`GERAK`) | Hanya jari telunjuk lurus penuh; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
-| Diam (`DIAM`) | Posisi lain di luar gestur aktif (misal angkat jari tengah/manis/kelingking saja, telapak terbuka < 1.5 detik, mengepal, atau setengah kepal) | Kursor ditahan diam agar tidak bergerak liar |
+| Diam (`DIAM`) | Posisi lain di luar gestur aktif, termasuk menggenggam seluruh jari tanpa ada yang terangkat, jari tengah/manis/kelingking saja terangkat, atau telapak terbuka < 1.5 detik | Kursor ditahan diam (aman untuk membenahi posisi tangan tanpa klik atau drag) |
 | Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 20 ms`), lepas `< 360 ms` | Klik kiri sekali (kursor otomatis ditahan dan ditarik ke titik bidik tepat sebelum jari turun mencubit) |
 | Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
 | Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 360 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |

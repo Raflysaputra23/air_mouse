@@ -34,6 +34,12 @@ _RASIO_JEMPOL_TERANGKAT_TELUNJUK = 0.35
 _RASIO_JEMPOL_TERANGKAT_KELINGKING = 1.05
 _COS_MIN_ARAH_ATAS_JEMPOL = 0.25
 _COS_MIN_TERANGKAT_JEMPOL = 0.50
+_RASIO_KEPAL_TIP_PIP = 1.05
+_RASIO_KEPAL_TELUNJUK_PIP = 0.98
+_RASIO_KEPAL_JARAK_TELUNJUK_TENGAH = 0.38
+_RASIO_KEPAL_TELUNJUK_TERHADAP_TENGAH = 1.18
+_RASIO_KEPAL_TELUNJUK_MCP = 1.05
+_RASIO_KEPAL_JEMPOL_TENGAH = 0.32
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 
@@ -444,6 +450,61 @@ def pastikanModelTersedia(
     return pathTarget
 
 
+def _apakahTanganMenggenggam(
+    titikLandmark: Sequence[Any],
+    skalaTelapak: float,
+    telunjukLurus: bool,
+    tengahLurus: bool,
+    manisLurus: bool,
+    kelingkingLurus: bool,
+    rasioAspek: float = 1.0,
+) -> bool:
+    if telunjukLurus or tengahLurus or manisLurus or kelingkingLurus:
+        return False
+    if len(titikLandmark) < 21:
+        return False
+
+    titikTerpilih: dict[int, tuple[float, float, float]] = {}
+    for indeks in (0, 4, 5, 6, 8, 10, 11, 12, 14, 16, 17, 18, 20):
+        titik = _ambilKoordinatTitik(titikLandmark[indeks])
+        if titik is None or not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
+            return False
+        titikTerpilih[indeks] = titik
+
+    lebarTelapak = _jarak2DAspek(titikTerpilih[5], titikTerpilih[17], rasioAspek)
+    skalaEfektif = max(skalaTelapak, lebarTelapak) if math.isfinite(lebarTelapak) else skalaTelapak
+    if not math.isfinite(skalaEfektif) or skalaEfektif <= _BATAS_SKALA_TELAPAK_MIN:
+        return False
+
+    pergelangan = titikTerpilih[0]
+    for indeksPip, indeksTip in ((6, 8), (10, 12), (14, 16), (18, 20)):
+        jarakPip = _jarak2DAspek(titikTerpilih[indeksPip], pergelangan, rasioAspek)
+        jarakTip = _jarak2DAspek(titikTerpilih[indeksTip], pergelangan, rasioAspek)
+        rasioMaks = _RASIO_KEPAL_TELUNJUK_PIP if indeksTip == 8 else _RASIO_KEPAL_TIP_PIP
+        if jarakTip > (jarakPip * rasioMaks):
+            return False
+
+    jarakTelunjukTengah = _jarak2DAspek(titikTerpilih[8], titikTerpilih[12], rasioAspek)
+    jarakTelunjukWrist = _jarak2DAspek(titikTerpilih[8], pergelangan, rasioAspek)
+    jarakTengahWrist = _jarak2DAspek(titikTerpilih[12], pergelangan, rasioAspek)
+    jarakTelunjukMcpWrist = _jarak2DAspek(titikTerpilih[5], pergelangan, rasioAspek)
+
+    # bedakan kepalan penuh (telunjuk sejajar kepalan atau jempol menutup telapak) dari cubit klik kiri
+    barisanKepalRapat = (
+        jarakTelunjukTengah <= (skalaEfektif * _RASIO_KEPAL_JARAK_TELUNJUK_TENGAH)
+        and jarakTelunjukWrist <= (jarakTengahWrist * _RASIO_KEPAL_TELUNJUK_TERHADAP_TENGAH)
+    )
+    jarakJempolKeTengah = min(
+        _jarak2DAspek(titikTerpilih[4], titikTerpilih[10], rasioAspek),
+        _jarak2DAspek(titikTerpilih[4], titikTerpilih[11], rasioAspek),
+    )
+    jempolMelintangKepal = (
+        jarakTelunjukWrist <= (jarakTelunjukMcpWrist * _RASIO_KEPAL_TELUNJUK_MCP)
+        and jarakJempolKeTengah <= (skalaEfektif * _RASIO_KEPAL_JEMPOL_TENGAH)
+    )
+    return barisanKepalRapat or jempolMelintangKepal
+
+
 def hitungStatusJari(
     titikLandmark: Sequence[tuple[float, float, float]],
     rasioAspek: float = 1.0,
@@ -456,6 +517,7 @@ def hitungStatusJari(
             kelingkingLurus=False,
             jempolLurus=False,
             telapakTerangkat=False,
+            menggenggam=False,
         )
 
     pergelangan = titikLandmark[0]
@@ -473,19 +535,24 @@ def hitungStatusJari(
     else:
         skalaTelapak = 0.0
 
+    telunjukLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek
+    )
+    tengahLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek
+    )
+    manisLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek
+    )
+    kelingkingLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek
+    )
+
     return StatusJari(
-        telunjukLurus=_apakahJariLurus(
-            pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek
-        ),
-        tengahLurus=_apakahJariLurus(
-            pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek
-        ),
-        manisLurus=_apakahJariLurus(
-            pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek
-        ),
-        kelingkingLurus=_apakahJariLurus(
-            pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek
-        ),
+        telunjukLurus=telunjukLurus,
+        tengahLurus=tengahLurus,
+        manisLurus=manisLurus,
+        kelingkingLurus=kelingkingLurus,
         jempolLurus=_apakahJempolLurus(
             titikLandmark[2],
             titikLandmark[3],
@@ -498,6 +565,15 @@ def hitungStatusJari(
         telapakTerangkat=_apakahTelapakTerbukaTerangkat(
             titikLandmark,
             skalaTelapak,
+            rasioAspek,
+        ),
+        menggenggam=_apakahTanganMenggenggam(
+            titikLandmark,
+            skalaTelapak,
+            telunjukLurus,
+            tengahLurus,
+            manisLurus,
+            kelingkingLurus,
             rasioAspek,
         ),
     )
