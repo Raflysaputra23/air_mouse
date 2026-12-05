@@ -84,9 +84,12 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   "ambangPreCubit": 0.26,
   "ambangCubitMasuk": 0.19,
   "ambangCubitKeluar": 0.25,
+  "ambangDragKeluar": 0.38,
   "ambangKlikKananMasuk": 0.22,
   "ambangKlikKananKeluar": 0.32,
   "durasiDragMs": 240,
+  "durasiKonfirmasiLepasDragMs": 100,
+  "toleransiHilangDragMs": 180,
   "durasiKonfirmasiCubitMs": 45,
   "durasiKonfirmasiKlikKananMs": 60,
   "jedaDoubleClickMs": 400,
@@ -107,7 +110,7 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
 Catatan penting saat mengubah `config.json`:
 
 - `marginKiri + marginKanan` dan `marginAtas + marginBawah` harus kurang dari `1.0`.
-- `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit` dan `ambangKlikKananMasuk < ambangKlikKananKeluar` harus tetap terpenuhi jika ambang histeresis ikut diubah.
+- `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit`, `ambangCubitKeluar <= ambangDragKeluar`, dan `ambangKlikKananMasuk < ambangKlikKananKeluar` harus tetap terpenuhi jika ambang histeresis ikut diubah.
 - Ubah `"invertScroll": true` jika ingin membalik arah scroll dua jari.
 
 ## Pengujian Otomatis

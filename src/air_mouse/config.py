@@ -55,9 +55,12 @@ class ConfigAplikasi:
     ambangPreCubit: float = 0.26
     ambangCubitMasuk: float = 0.19
     ambangCubitKeluar: float = 0.25
+    ambangDragKeluar: float = 0.38
     ambangKlikKananMasuk: float = 0.22
     ambangKlikKananKeluar: float = 0.32
     durasiDragMs: int = 240
+    durasiKonfirmasiLepasDragMs: int = 100
+    toleransiHilangDragMs: int = 180
     durasiKonfirmasiCubitMs: int = 45
     durasiKonfirmasiKlikKananMs: int = 60
     jedaDoubleClickMs: int = 400
@@ -84,6 +87,8 @@ class ConfigAplikasi:
             "tinggiFrame",
             "targetFps",
             "durasiDragMs",
+            "durasiKonfirmasiLepasDragMs",
+            "toleransiHilangDragMs",
             "durasiKonfirmasiCubitMs",
             "durasiKonfirmasiKlikKananMs",
             "jedaDoubleClickMs",
@@ -104,6 +109,7 @@ class ConfigAplikasi:
             "ambangPreCubit",
             "ambangCubitMasuk",
             "ambangCubitKeluar",
+            "ambangDragKeluar",
             "ambangKlikKananMasuk",
             "ambangKlikKananKeluar",
             "deadzoneScroll",
@@ -132,6 +138,8 @@ class ConfigAplikasi:
             raise ValueError(
                 "Harus memenuhi 0 < ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit"
             )
+        if self.ambangDragKeluar < self.ambangCubitKeluar:
+            raise ValueError("Harus memenuhi ambangCubitKeluar <= ambangDragKeluar")
         if not (0.0 < self.ambangKlikKananMasuk < self.ambangKlikKananKeluar):
             raise ValueError(
                 "Harus memenuhi 0 < ambangKlikKananMasuk < ambangKlikKananKeluar"
@@ -141,6 +149,8 @@ class ConfigAplikasi:
             raise ValueError("Parameter One-Euro Filter tidak valid")
         if (
             self.durasiDragMs < 0
+            or self.durasiKonfirmasiLepasDragMs < 0
+            or self.toleransiHilangDragMs < 0
             or self.durasiKonfirmasiCubitMs < 0
             or self.durasiKonfirmasiKlikKananMs < 0
             or self.jedaDoubleClickMs < 0

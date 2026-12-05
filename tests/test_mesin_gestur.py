@@ -220,15 +220,62 @@ def test_drag_dan_drop_kebal_telapak_pause_serta_safety_release():
     assert hasilTelapakSaatDrag.status == StatusGestur.DRAG
     assert hasilTelapakSaatDrag.daftarPerintah == [PindahKursor(380, 270)]
 
-    hasilDrop = mesin.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (380, 270), 1400)
+    # jarak cubit agak longgar (< 0.38) saat bergerak tetap dianggap menyubit untuk DRAG
+    hasilLonggar1 = mesin.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (390, 275), 2250)
+    assert hasilLonggar1.status == StatusGestur.DRAG
+    assert hasilLonggar1.daftarPerintah == [PindahKursor(390, 275)]
+
+    hasilLonggar2 = mesin.evaluasi(buatDataTangan(0.35, 0.80, JARI_TUNJUK), (400, 280), 2300)
+    assert hasilLonggar2.status == StatusGestur.DRAG
+    assert hasilLonggar2.daftarPerintah == [PindahKursor(400, 280)]
+
+    # lonjakan jitter >= 0.38 selama < 100 ms lalu menyubit lagi tetap DRAG tanpa lepas
+    hasilJitter1 = mesin.evaluasi(buatDataTangan(0.45, 0.80, JARI_TUNJUK), (420, 290), 2350)
+    assert hasilJitter1.status == StatusGestur.DRAG
+    assert hasilJitter1.daftarPerintah == []
+
+    hasilJitter2 = mesin.evaluasi(buatDataTangan(0.45, 0.80, JARI_TUNJUK), (425, 295), 2400)
+    assert hasilJitter2.status == StatusGestur.DRAG
+    assert hasilJitter2.daftarPerintah == []
+
+    hasilLanjutDrag = mesin.evaluasi(buatDataTangan(0.22, 0.80, JARI_TUNJUK), (430, 300), 2430)
+    assert hasilLanjutDrag.status == StatusGestur.DRAG
+    assert hasilLanjutDrag.daftarPerintah == [PindahKursor(430, 300)]
+
+    # buka cubitan jelas >= 0.38 dan tahan >= 100 ms baru mengirim LepasDrag (drop)
+    hasilTungguDrop1 = mesin.evaluasi(buatDataTangan(0.45, 0.80, JARI_TUNJUK), (440, 310), 2500)
+    assert hasilTungguDrop1.status == StatusGestur.DRAG
+    assert hasilTungguDrop1.daftarPerintah == []
+
+    hasilTungguDrop2 = mesin.evaluasi(buatDataTangan(0.45, 0.80, JARI_TUNJUK), (445, 315), 2590)
+    assert hasilTungguDrop2.status == StatusGestur.DRAG
+    assert hasilTungguDrop2.daftarPerintah == []
+
+    hasilDrop = mesin.evaluasi(buatDataTangan(0.45, 0.80, JARI_TUNJUK), (450, 320), 2600)
     assert hasilDrop.status == StatusGestur.GERAK
     assert hasilDrop.daftarPerintah == [LepasDrag()]
 
-    # safety release ketika tangan hilang tiba-tiba saat DRAG
-    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 300), 1450)
-    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 300), 1500)
-    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 300), 1740)
-    hasilHilang = mesin.evaluasi(None, None, 1780)
+    # kedipan tangan hilang < 180 ms saat DRAG tetap bertahan tanpa lepas drag
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (455, 325), 2700)
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (455, 325), 2750)
+    assert mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (455, 325), 2990).status == StatusGestur.DRAG
+
+    hasilKedip1 = mesin.evaluasi(None, None, 3050)
+    assert hasilKedip1.status == StatusGestur.DRAG
+    assert hasilKedip1.daftarPerintah == []
+
+    hasilKedip2 = mesin.evaluasi(None, None, 3150)
+    assert hasilKedip2.status == StatusGestur.DRAG
+    assert hasilKedip2.daftarPerintah == []
+
+    hasilMunculLagi = mesin.evaluasi(buatDataTangan(0.20, 0.80, JARI_TUNJUK), (460, 330), 3200)
+    assert hasilMunculLagi.status == StatusGestur.DRAG
+    assert hasilMunculLagi.daftarPerintah == [PindahKursor(460, 330)]
+
+    # safety release ketika tangan benar-benar hilang >= 180 ms saat DRAG
+    assert mesin.evaluasi(None, None, 3300).status == StatusGestur.DRAG
+    assert mesin.evaluasi(None, None, 3479).status == StatusGestur.DRAG
+    hasilHilang = mesin.evaluasi(None, None, 3480)
     assert hasilHilang.status == StatusGestur.TIDAK_ADA_TANGAN
     assert hasilHilang.daftarPerintah == [LepasDrag()]
 

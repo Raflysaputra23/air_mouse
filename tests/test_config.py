@@ -12,9 +12,12 @@ def test_default_config_sesuai_spec():
     assert cfg.ambangPreCubit == 0.26
     assert cfg.ambangCubitMasuk == 0.19
     assert cfg.ambangCubitKeluar == 0.25
+    assert cfg.ambangDragKeluar == 0.38
     assert cfg.ambangKlikKananMasuk == 0.22
     assert cfg.ambangKlikKananKeluar == 0.32
     assert cfg.durasiDragMs == 240
+    assert cfg.durasiKonfirmasiLepasDragMs == 100
+    assert cfg.toleransiHilangDragMs == 180
     assert cfg.durasiKonfirmasiCubitMs == 45
     assert cfg.durasiKonfirmasiKlikKananMs == 60
     assert cfg.jedaDoubleClickMs == 400
@@ -92,7 +95,10 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"areaAktif": {"marginAtas": 0.5, "marginBawah": 0.5}},
         {"areaAktif": {"marginKiri": -0.1}},
         {"ambangCubitKeluar": 0.27, "ambangPreCubit": 0.26},
+        {"ambangDragKeluar": 0.20},
         {"ambangKlikKananMasuk": 0.35, "ambangKlikKananKeluar": 0.32},
+        {"durasiKonfirmasiLepasDragMs": -1},
+        {"toleransiHilangDragMs": -1},
         {"durasiKonfirmasiCubitMs": -1},
         {"durasiKonfirmasiKlikKananMs": -5},
         {"durasiPauseTelapakMs": -1},

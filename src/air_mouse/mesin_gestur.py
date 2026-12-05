@@ -185,6 +185,8 @@ class MesinGestur:
         self._posisiKursorTerakhir: tuple[int, int] | None = None
         self._anchorCubit: tuple[int, int] | None = None
         self._waktuMulaiCubitMs: int | None = None
+        self._waktuMulaiLepasDragMs: int | None = None
+        self._waktuMulaiHilangSaatDragMs: int | None = None
         self._waktuKlikTerakhirMs: int | None = None
         self._posisiKlikTerakhir: tuple[int, int] | None = None
         self._waktuMulaiBadgeDoubleClickMs: int | None = None
@@ -207,6 +209,8 @@ class MesinGestur:
     def _resetStateAktif(self, resetRiwayatKlik: bool = False) -> None:
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
+        self._waktuMulaiLepasDragMs = None
+        self._waktuMulaiHilangSaatDragMs = None
         self._resetScroll()
         self._waktuMulaiTelapakPauseMs = None
         self._wajibLepasTelapakPause = False
@@ -383,6 +387,13 @@ class MesinGestur:
             )
 
         if not dataValid:
+            # tahan drag sesaat bila tangan hanya berkedip hilang di MediaPipe
+            if self._statusSekarang == StatusGestur.DRAG and dataTangan is None:
+                self._waktuMulaiLepasDragMs = None
+                if self._waktuMulaiHilangSaatDragMs is None:
+                    self._waktuMulaiHilangSaatDragMs = waktuMs
+                if max(0, waktuMs - self._waktuMulaiHilangSaatDragMs) < self._config.toleransiHilangDragMs:
+                    return self._buatHasil(StatusGestur.DRAG, [], None, None, waktuMs)
             perintah: list[PerintahAksi] = (
                 [LepasDrag()] if self._statusSekarang == StatusGestur.DRAG else []
             )
@@ -400,11 +411,18 @@ class MesinGestur:
         if self._statusSekarang == StatusGestur.DRAG:
             self._waktuMulaiTelapakPauseMs = None
             self._wajibLepasTelapakPause = False
-            if rasioCubitKiri >= self._config.ambangCubitKeluar:
-                self._anchorCubit = None
-                self._waktuMulaiCubitMs = None
-                statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
-                return self._buatHasil(statusBerikut, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
+            self._waktuMulaiHilangSaatDragMs = None
+            if rasioCubitKiri >= self._config.ambangDragKeluar:
+                if self._waktuMulaiLepasDragMs is None:
+                    self._waktuMulaiLepasDragMs = waktuMs
+                if max(0, waktuMs - self._waktuMulaiLepasDragMs) >= self._config.durasiKonfirmasiLepasDragMs:
+                    self._anchorCubit = None
+                    self._waktuMulaiCubitMs = None
+                    self._waktuMulaiLepasDragMs = None
+                    statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
+                    return self._buatHasil(statusBerikut, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                return self._buatHasil(StatusGestur.DRAG, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+            self._waktuMulaiLepasDragMs = None
             perintahDrag: list[PerintahAksi] = []
             if posisiLayar is not None:
                 self._posisiKursorTerakhir = posisiLayar
@@ -439,6 +457,8 @@ class MesinGestur:
                 self._waktuKlikTerakhirMs = None
                 self._posisiKlikTerakhir = None
                 self._waktuMulaiBadgeDoubleClickMs = None
+                self._waktuMulaiLepasDragMs = None
+                self._waktuMulaiHilangSaatDragMs = None
                 return self._buatHasil(StatusGestur.DRAG, [MulaiDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
             return self._buatHasil(StatusGestur.CUBIT_KIRI_TAHAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -602,6 +622,8 @@ class MesinGestur:
         self._waktuMulaiKonfirmasiKlikKananMs = None
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
+        self._waktuMulaiLepasDragMs = None
+        self._waktuMulaiHilangSaatDragMs = None
         if _apakahPosturGerak(statusJari):
             perintahGerak: list[PerintahAksi] = []
             if posisiLayar is not None:
