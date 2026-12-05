@@ -744,3 +744,87 @@ def test_kunci_satu_tangan_sweep_cepat_flicker_sisi_dan_skala_telapak_miring(tmp
     assert statusMiring.jempolLurus is False
 
 
+def test_pelacak_pakai_hand_world_landmarks_3d_saat_tangan_menghadap_kamera(tmp_path: Path):
+    def _keNamespace(titikList: list[tuple[float, float, float]]) -> list[SimpleNamespace]:
+        return [SimpleNamespace(x=t[0], y=t[1], z=t[2]) for t in titikList]
+
+    def _duniaKepalDasar() -> list[tuple[float, float, float]]:
+        dunia = [(0.0, 0.02, 0.0)] * 21
+        dunia[0] = (0.00, 0.08, 0.00)
+        dunia[1] = (-0.02, 0.06, 0.00)
+        dunia[2] = (-0.03, 0.04, 0.00)
+        dunia[3] = (-0.035, 0.025, 0.00)
+        dunia[4] = (-0.04, 0.015, 0.00)
+        for offsetX, mcp in ((-0.02, 5), (0.00, 9), (0.02, 13), (0.04, 17)):
+            dunia[mcp] = (offsetX, 0.00, 0.00)
+            dunia[mcp + 1] = (offsetX, -0.02, -0.01)
+            dunia[mcp + 2] = (offsetX, 0.01, 0.00)
+            dunia[mcp + 3] = (offsetX, 0.03, 0.01)
+        return dunia
+
+    # frame 1: proyeksi 2D tampak menunduk ke depan, tapi dunia 3D menunjuk lurus sepanjang -Z
+    landmark2DMiring = _buatLandmarkTangan(telunjukLurus=False)
+    landmark2DMiring[6] = (0.44, 0.57, -0.05)
+    landmark2DMiring[7] = (0.44, 0.58, -0.09)
+    landmark2DMiring[8] = (0.44, 0.60, -0.13)
+
+    duniaTunjukDepan = _duniaKepalDasar()
+    duniaTunjukDepan[5] = (-0.02, 0.00, 0.00)
+    duniaTunjukDepan[6] = (-0.02, -0.01, -0.030)
+    duniaTunjukDepan[7] = (-0.02, -0.015, -0.055)
+    duniaTunjukDepan[8] = (-0.02, -0.02, -0.085)
+
+    # frame 2: benar-benar mengepal penuh di 3D (telunjuk ikut melipat sejajar ke telapak)
+    duniaKepalPenuh = _duniaKepalDasar()
+    duniaKepalPenuh[8] = (-0.015, 0.03, 0.01)
+    duniaKepalPenuh[4] = (0.00, 0.01, -0.015)
+
+    # frame 3: postur mencubit miring depan di 3D bukan kepalan penuh
+    duniaCubitDepan = _duniaKepalDasar()
+    duniaCubitDepan[6] = (-0.02, -0.02, -0.025)
+    duniaCubitDepan[7] = (-0.025, -0.01, -0.045)
+    duniaCubitDepan[8] = (-0.03, 0.00, -0.055)
+    duniaCubitDepan[4] = (-0.032, 0.005, -0.050)
+
+    class _FakeDetector3D:
+        def __init__(self) -> None:
+            self.antrean = [
+                ([_keNamespace(landmark2DMiring)], [_keNamespace(duniaTunjukDepan)]),
+                ([_keNamespace(landmark2DMiring)], [_keNamespace(duniaKepalPenuh)]),
+                ([_keNamespace(landmark2DMiring)], [_keNamespace(duniaCubitDepan)]),
+            ]
+
+        def detect_for_video(self, _mpImage, _ts: int):
+            daftar2D, daftar3D = self.antrean.pop(0)
+            return SimpleNamespace(
+                hand_landmarks=daftar2D,
+                hand_world_landmarks=daftar3D,
+                handedness=[[SimpleNamespace(category_name="Right")]],
+            )
+
+        def close(self) -> None:
+            pass
+
+    pelacak = PelacakTangan(pathModel=tmp_path / "model.task", detector=_FakeDetector3D())
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+
+    hasilTunjuk = pelacak.prosesFrame(frame, 100)
+    assert hasilTunjuk is not None
+    assert hasilTunjuk.titikDunia is not None
+    assert hasilTunjuk.skalaTelapakDunia == pytest.approx(0.08, abs=1e-4)
+    assert hasilTunjuk.statusJari.telunjukLurus is True
+    assert hasilTunjuk.statusJari.tengahLurus is False
+    assert hasilTunjuk.statusJari.manisLurus is False
+    assert hasilTunjuk.statusJari.kelingkingLurus is False
+    assert hasilTunjuk.statusJari.menggenggam is False
+
+    hasilKepal = pelacak.prosesFrame(frame, 130)
+    assert hasilKepal is not None
+    assert hasilKepal.statusJari.telunjukLurus is False
+    assert hasilKepal.statusJari.menggenggam is True
+
+    hasilCubit = pelacak.prosesFrame(frame, 160)
+    assert hasilCubit is not None
+    assert hasilCubit.statusJari.menggenggam is False
+
+
