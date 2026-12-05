@@ -226,6 +226,16 @@ def pasangSemuaShortcut(
     return hasil
 
 
+def _tentukanDirektoriProyek(
+    pathModul: Path | None = None,
+    cwd: Path | None = None,
+) -> Path:
+    kandidat = (pathModul or Path(__file__)).resolve().parents[2]
+    if (kandidat / "pyproject.toml").is_file():
+        return kandidat
+    return (cwd or Path.cwd()).resolve()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="air-mouse-shortcut",
@@ -248,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    direktoriProyek = Path(__file__).resolve().parents[2]
+    direktoriProyek = _tentukanDirektoriProyek()
     hasil = pasangSemuaShortcut(
         direktoriProyek,
         pasangDesktop=not args.tanpa_desktop,

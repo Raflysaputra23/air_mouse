@@ -154,3 +154,12 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
     assert cfgOpt.maksTangan == 2
     assert cfgOpt.jedaMasukIdleMs == 2000
     assert cfgOpt.intervalInferensiIdleMs == 0
+
+
+def test_config_example_dan_lisensi_mit():
+    akarProyek = Path(__file__).resolve().parents[1]
+    assert muatConfig(akarProyek / "config.example.json") == ConfigAplikasi()
+
+    isiLisensi = (akarProyek / "LICENSE").read_text(encoding="utf-8")
+    assert "MIT License" in isiLisensi
+    assert "M. Rafly Saputra" in isiLisensi

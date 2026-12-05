@@ -2,27 +2,59 @@
 
 Aplikasi desktop Windows untuk mengendalikan kursor mouse melalui webcam menggunakan MediaPipe Tasks (`HandLandmarker`), One-Euro Filter 2D, dan Win32 `SendInput`.
 
+## Fitur Utama
+
+- **Pelacakan Cepat & Ringan:** Default mode 1 tangan (`maksTangan = 1`), *adaptive idle throttling* saat tidak ada tangan atau `PAUSE`, buffer kamera/RGB reusable, dan deduplikasi `SendInput`.
+- **Kursor Halus & Stabil:** One-Euro Filter 2D skala piksel, *soft deadzone*, dan kompensasi gerak kecil sebelum cubit agar klik tepat sasaran.
+- **Gestur Lengkap:** Gerak kursor, diam otomatis saat mengepal/postur non-kursor, klik kiri, *double click*, *drag & drop*, klik kanan, *scroll* kontinu dua jari, serta *pause/resume* telapak terbuka.
+- **Mode Latar Belakang Nyaman:** Shortcut 1-klik tanpa terminal (`pythonw.exe`), hotkey global `Ctrl+Alt+M`, serta indikator status mini mengambang di atas-tengah layar yang otomatis memudar saat stabil.
+
 ## Prasyarat
 
-- Windows 10 atau Windows 11 (64-bit) dengan webcam aktif.
-- [uv](https://docs.astral.sh/uv/) terpasang pada sistem (Python 3.12 diatur melalui `.python-version`).
-- Koneksi internet saat pemakaian pertama untuk mengunduh otomatis model resmi MediaPipe ke `models/hand_landmarker.task` jika file model belum ada.
+- **Windows 10 atau Windows 11 (64-bit)** dengan webcam aktif.
+- Koneksi internet saat instalasi pertama untuk menyiapkan runtime Python/dependensi dan mengunduh otomatis model resmi MediaPipe (`models/hand_landmarker.task`).
 
-## Instalasi dan Menjalankan
+## Instalasi Cepat (Siap Pakai)
 
-Sinkronkan dependensi proyek terlebih dahulu:
+### Cara 1 — Instalasi 1-Klik via `install.bat` (Disarankan)
+
+1. Unduh proyek ini (`git clone` atau klik **Code -> Download ZIP** di GitHub lalu ekstrak).
+2. Klik ganda file **`install.bat`** di folder proyek.
+3. Skrip akan otomatis:
+   - Memasang [uv](https://docs.astral.sh/uv/) (jika belum terpasang) dan Python 3.12 terisolasi.
+   - Menginstall semua dependensi di `.venv`.
+   - Mengunduh model `models/hand_landmarker.task` agar peluncuran pertama langsung instan.
+   - Membuat shortcut **`Air Mouse`** di **Desktop**, **Start Menu**, dan folder proyek (lengkap dengan hotkey **`Ctrl+Alt+M`**).
+
+> **Catatan:** Untuk mencopot shortcut dan `.venv` kapan saja tanpa menghapus kode atau `config.json`, jalankan **`uninstall.bat`**.
+
+### Cara 2 — Manual via `uv`
 
 ```powershell
-uv sync
+uv sync --no-dev
+uv run air-mouse-shortcut
 ```
 
-Jalankan aplikasi dengan konfigurasi bawaan:
+Untuk menjalankan langsung lewat terminal:
 
 ```powershell
 uv run air-mouse
 ```
 
-### Opsi CLI
+### Cara 3 — Manual via Python 3.12 + `pip`
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e .
+python -m air_mouse.buat_shortcut
+air-mouse
+```
+
+## Cara Menjalankan & Mematikan
+
+- **Tanpa Terminal (1-Klik):** Klik shortcut **`Air Mouse`** di Desktop / Start Menu (atau klik kanan shortcut -> **Pin to taskbar** untuk akses 1-klik) maupun tekan **`Ctrl+Alt+M`**. Klik shortcut atau tekan `Ctrl+Alt+M` / `F10` lagi untuk mematikan aplikasi dengan aman.
+- **Lewat Terminal (Opsi CLI):**
 
 ```powershell
 uv run air-mouse --help
@@ -30,48 +62,42 @@ uv run air-mouse --config config.json --kamera 0
 uv run air-mouse --tanpa-hud
 ```
 
-- `--config <path>`: menentukan path file konfigurasi JSON (default: `config.json`; jika file tidak ditemukan, aplikasi memakai pengaturan bawaan).
-- `--kamera <indeks>`: menimpa `indexKamera` pada konfigurasi (berguna jika laptop memiliki lebih dari satu kamera).
-- `--tanpa-hud`: memulai aplikasi tanpa menampilkan jendela preview HUD di awal (tetap bisa dimunculkan lagi dengan `F9`).
-
-### Shortcut Toggle 1-Klik & `Ctrl+Alt+M` (Tanpa Terminal)
-
-Aplikasi dapat dipasang sebagai shortcut Windows `Air Mouse.lnk` (di Desktop, Start Menu, dan folder proyek) yang berjalan tanpa jendela konsol memakai `pythonw.exe` langsung dalam mode mini status:
-
-- **Nyalakan / Matikan:** klik shortcut `Air Mouse` (atau pin ke **Taskbar** Windows untuk akses 1-klik) maupun tekan **`Ctrl+Alt+M`**. Klik/tekan lagi atau tekan `F10` untuk mematikan dengan aman.
-- **Pasang ulang shortcut:** jalankan `uv run air-mouse-shortcut` (tambahkan `--tanpa-desktop` / `--tanpa-start-menu` / `--hotkey CTRL+ALT+M` bila perlu).
+- `--config <path>`: menentukan path file konfigurasi JSON (default: `config.json`; jika tidak ada, aplikasi memakai pengaturan bawaan).
+- `--kamera <indeks>`: menimpa `indexKamera` pada konfigurasi (berguna jika perangkat memiliki lebih dari satu webcam).
+- `--tanpa-hud`: langsung berjalan dengan indikator mini status tanpa membuka jendela preview HUD di awal (tetap bisa dimunculkan lagi dengan `F9`).
 
 ## Daftar Gestur
 
 | Gestur | Posisi Tangan | Aksi Mouse |
 |---|---|---|
 | Gerak Kursor (`GERAK`) | Hanya jari telunjuk lurus penuh; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
-| Diam (`DIAM`) | Posisi lain di luar gestur aktif, termasuk menggenggam seluruh jari tanpa ada yang terangkat, jari tengah/manis/kelingking saja terangkat, atau telapak terbuka < 1.5 detik | Kursor ditahan diam (aman untuk membenahi posisi tangan tanpa klik atau drag) |
-| Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 20 ms`), lepas `< 360 ms` | Klik kiri sekali (kursor otomatis ditahan dan ditarik ke titik bidik tepat sebelum jari turun mencubit) |
-| Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
-| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 360 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
-| Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan satu kali per cubitan |
-| Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (jadi titik netral), lalu geser sedikit dan tahan di atas/bawah titik netral | Scroll kontinu ke atas atau bawah sesuai jarak dari titik netral |
-| Pause / Resume (`PAUSE`) | Angkat telapak tangan tegak ke atas dengan seluruh 5 jari lurus terbuka `>= 1.5 detik` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
+| Diam (`DIAM`) | Menggenggam seluruh jari (mengepal penuh), posisi selain gestur aktif, atau telapak terbuka `< 1.5 detik` | Kursor ditahan diam tanpa klik atau drag |
+| Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 20 ms`), lepas `< 360 ms` | Klik kiri sekali pada titik bidik sebelum jari turun |
+| Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri ganda dengan mengunci posisi klik pertama |
+| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 360 ms`, lepas atau kepal untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
+| Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan sekali per cubitan |
+| Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (titik netral), lalu geser sedikit ke atas/bawah | Scroll kontinu sesuai jarak dari titik netral |
+| Pause / Resume (`PAUSE`) | Angkat telapak tangan tegak ke atas dengan 5 jari terbuka `>= 1.5 detik` | Menjeda sementara atau mengaktifkan kembali kontrol mouse |
 
-Aplikasi otomatis mengunci ke **1 tangan pertama** yang masuk frame; tangan kedua yang masuk akan diabaikan sampai tangan pertama keluar dari frame selama beberapa frame. Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
+Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri otomatis dilepas agar tidak tertahan di Windows.
 
 ## Shortcut Keyboard
 
 ### Global Hotkey (bekerja saat jendela lain aktif)
 
+- `Ctrl+Alt+M`: Nyalakan atau matikan Air Mouse (melalui shortcut Windows)
 - `F8`: Pause atau Resume kontrol mouse
 - `F9`: Tampilkan atau sembunyikan jendela `Air Mouse HUD`
 - `F10`: Keluar dari aplikasi
 
 ### Shortcut Lokal (saat jendela `Air Mouse HUD` fokus)
 
-- `H`: Sembunyikan jendela HUD
+- `H`: Sembunyikan jendela HUD ke mini status
 - `Q` atau `Esc` (atau tombol tutup `X`): Keluar dari aplikasi
 
 ## Konfigurasi Opsional (`config.json`)
 
-Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas atau batas area gerak tangan. Field yang tidak dicantumkan akan memakai nilai bawaan.
+Salin [`config.example.json`](config.example.json) menjadi `config.json` di folder proyek jika ingin menyesuaikan sensitivitas, area aktif, atau mode kinerja. Field yang tidak ditulis akan otomatis memakai nilai bawaan:
 
 ```json
 {
@@ -113,19 +139,35 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   "tinggiHud": 270,
   "tampilHudAwal": true,
   "tampilMiniStatus": true,
-  "durasiPudarMiniStatusMs": 2500
+  "durasiPudarMiniStatusMs": 2500,
+  "maksTangan": 1,
+  "jedaMasukIdleMs": 1500,
+  "intervalInferensiIdleMs": 85
 }
 ```
 
-Catatan penting saat mengubah `config.json`:
+Catatan penting konfigurasi:
 
-- `marginKiri + marginKanan` dan `marginAtas + marginBawah` harus kurang dari `1.0`.
-- `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit`, `ambangCubitKeluar <= ambangDragKeluar`, dan `ambangKlikKananMasuk < ambangKlikKananKeluar` harus tetap terpenuhi jika ambang histeresis ikut diubah.
-- Ubah `"invertScroll": true` jika ingin membalik arah scroll dua jari.
-- Saat jendela preview HUD disembunyikan (`F9`, `h`, atau minimize), mini status di atas-tengah layar otomatis aktif dan memudar halus setelah stabil (diatur lewat `tampilMiniStatus` dan `durasiPudarMiniStatusMs`).
+- `marginKiri + marginKanan < 1.0` dan `marginAtas + marginBawah < 1.0`.
+- `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit`, `ambangCubitKeluar <= ambangDragKeluar`, dan `ambangKlikKananMasuk < ambangKlikKananKeluar`.
+- Set `"maksTangan": 2` jika ingin mengaktifkan penguncian otomatis ke tangan pertama saat ada lebih dari satu orang di depan kamera (`1` lebih ringan untuk pemakaian solo).
+- Set `"intervalInferensiIdleMs": 0` jika ingin menonaktifkan penghematan FPS saat idle/pause.
+- Set `"invertScroll": true` untuk membalik arah scroll dua jari.
+
+## Troubleshooting Singkat
+
+- **Kamera tidak terbuka / salah kamera:** Jalankan dengan `--kamera 1` (atau ubah `"indexKamera"` di `config.json`) dan pastikan webcam tidak sedang dikunci aplikasi lain seperti Zoom/OBS.
+- **Muncul peringatan `ADMIN / UIPI`:** Kursor tidak bisa mengklik jendela yang dijalankan sebagai *Administrator* karena isolasi keamanan Windows (UIPI) — jalankan jendela target secara normal atau jalankan terminal sebagai Administrator bila memang diperlukan.
+- **Ingin menghapus instalasi:** Jalankan `uninstall.bat` di folder proyek untuk membersihkan shortcut dan `.venv`.
 
 ## Pengujian Otomatis
 
 ```powershell
 uv run pytest -v
 ```
+
+## Lisensi & Hak Cipta
+
+Copyright (c) 2026 **M. Rafly Saputra**.
+
+Proyek ini dirilis di bawah lisensi [MIT License](LICENSE).

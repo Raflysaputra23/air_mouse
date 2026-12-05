@@ -1,7 +1,8 @@
 from pathlib import Path
 import struct
 
-from air_mouse.buat_shortcut import buatIkonAirMouse
+import air_mouse
+from air_mouse.buat_shortcut import _tentukanDirektoriProyek, buatIkonAirMouse
 from air_mouse.peluncur import jalankanToggle
 from air_mouse.pengendali_instance import PengendaliInstance
 
@@ -180,3 +181,21 @@ def test_buat_ikon_air_mouse_hasilkan_ico_multi_ukuran(tmp_path: Path):
         assert data[offset : offset + 4] == b"\x89PNG"
         assert len(data[offset : offset + ukuranBytes]) == ukuranBytes
     assert ukuranTerbaca == [32, 48, 256]
+
+
+def test_metadata_hak_cipta_dan_fallback_direktori_shortcut(tmp_path: Path):
+    assert air_mouse.__author__ == "M. Rafly Saputra"
+    assert air_mouse.__license__ == "MIT"
+    assert "M. Rafly Saputra" in air_mouse.__copyright__
+
+    akarAsli = Path(__file__).resolve().parents[1]
+    modulAsli = akarAsli / "src" / "air_mouse" / "buat_shortcut.py"
+    assert _tentukanDirektoriProyek(pathModul=modulAsli, cwd=tmp_path) == akarAsli
+
+    # simulasi paket diinstall ke site-packages tanpa pyproject.toml di parent
+    modulSitePackages = tmp_path / "venv" / "Lib" / "site-packages" / "air_mouse" / "buat_shortcut.py"
+    modulSitePackages.parent.mkdir(parents=True)
+    modulSitePackages.write_text("", encoding="utf-8")
+    direktoriKerja = tmp_path / "kerja"
+    direktoriKerja.mkdir()
+    assert _tentukanDirektoriProyek(pathModul=modulSitePackages, cwd=direktoriKerja) == direktoriKerja.resolve()
