@@ -6,6 +6,8 @@ from air_mouse.config import ConfigAplikasi
 
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 _DURASI_BADGE_DOUBLE_CLICK_MS = 500
+_BATAS_DT_SCROLL_MS = 150
+_AMBANG_AKUMULATOR_SCROLL = 24.0
 
 
 class StatusGestur(Enum):
@@ -77,6 +79,8 @@ class HasilEvaluasi:
     daftarPerintah: list[PerintahAksi]
     rasioCubitKiri: float | None
     rasioCubitKanan: float | None
+    anchorScrollY: float | None = None
+    posisiScrollY: float | None = None
 
 
 def _jarak2D(
@@ -164,15 +168,24 @@ class MesinGestur:
         self._posisiKlikTerakhir: tuple[int, int] | None = None
         self._waktuMulaiBadgeDoubleClickMs: int | None = None
         self._anchorScrollY: float | None = None
+        self._waktuScrollTerakhirMs: int | None = None
+        self._akumulatorTickScroll: float = 0.0
+        self._labelScrollAktif: str = "SCROLL"
         self._waktuMulaiKepalMs: int | None = None
         self._waktuTogglePauseTerakhirMs: int | None = None
         self._waktuMulaiKonfirmasiCubitKiriMs: int | None = None
         self._waktuMulaiKonfirmasiKlikKananMs: int | None = None
 
+    def _resetScroll(self) -> None:
+        self._anchorScrollY = None
+        self._waktuScrollTerakhirMs = None
+        self._akumulatorTickScroll = 0.0
+        self._labelScrollAktif = "SCROLL"
+
     def _resetStateAktif(self, resetRiwayatKlik: bool = False) -> None:
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
-        self._anchorScrollY = None
+        self._resetScroll()
         self._waktuMulaiKepalMs = None
         self._waktuMulaiKonfirmasiCubitKiriMs = None
         self._waktuMulaiKonfirmasiKlikKananMs = None
@@ -204,6 +217,8 @@ class MesinGestur:
         )
 
     def _tentukanLabelHud(self, status: StatusGestur, waktuMs: int) -> str:
+        if status == StatusGestur.SCROLL:
+            return self._labelScrollAktif
         if status == StatusGestur.GERAK and self._waktuMulaiBadgeDoubleClickMs is not None:
             selisihBadge = waktuMs - self._waktuMulaiBadgeDoubleClickMs
             if 0 <= selisihBadge < _DURASI_BADGE_DOUBLE_CLICK_MS:
@@ -218,10 +233,12 @@ class MesinGestur:
         rasioCubitKiri: float | None,
         rasioCubitKanan: float | None,
         waktuMs: int,
+        anchorScrollY: float | None = None,
+        posisiScrollY: float | None = None,
     ) -> HasilEvaluasi:
-        # pastikan anchorScrollY di-reset setiap keluar dari state SCROLL
+        # pastikan seluruh state scroll di-reset setiap keluar dari state SCROLL
         if status != StatusGestur.SCROLL:
-            self._anchorScrollY = None
+            self._resetScroll()
         self._statusSekarang = status
         return HasilEvaluasi(
             status=status,
@@ -229,6 +246,8 @@ class MesinGestur:
             daftarPerintah=daftarPerintah,
             rasioCubitKiri=rasioCubitKiri,
             rasioCubitKanan=rasioCubitKanan,
+            anchorScrollY=anchorScrollY,
+            posisiScrollY=posisiScrollY,
         )
 
     def togglePauseManual(self, waktuMs: int) -> list[PerintahAksi]:
@@ -412,17 +431,71 @@ class MesinGestur:
             posisiScrollY = (landmark[8][1] + landmark[12][1]) / 2.0
             if self._anchorScrollY is None:
                 self._anchorScrollY = posisiScrollY
-                return self._buatHasil(StatusGestur.SCROLL, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                self._waktuScrollTerakhirMs = waktuMs
+                self._akumulatorTickScroll = 0.0
+                self._labelScrollAktif = "SCROLL"
+                return self._buatHasil(
+                    StatusGestur.SCROLL,
+                    [],
+                    rasioCubitKiri,
+                    rasioCubitKanan,
+                    waktuMs,
+                    anchorScrollY=self._anchorScrollY,
+                    posisiScrollY=posisiScrollY,
+                )
 
-            deltaY = posisiScrollY - self._anchorScrollY
+            dtMs = (
+                0
+                if self._waktuScrollTerakhirMs is None
+                else max(0, min(_BATAS_DT_SCROLL_MS, waktuMs - self._waktuScrollTerakhirMs))
+            )
+            self._waktuScrollTerakhirMs = waktuMs
+            simpanganY = posisiScrollY - self._anchorScrollY
+
+            # tahan titik netral di deadzone agar tangan diam tidak memicu scroll liar
+            if abs(simpanganY) <= self._config.deadzoneScroll:
+                self._akumulatorTickScroll = 0.0
+                self._labelScrollAktif = "SCROLL"
+                return self._buatHasil(
+                    StatusGestur.SCROLL,
+                    [],
+                    rasioCubitKiri,
+                    rasioCubitKanan,
+                    waktuMs,
+                    anchorScrollY=self._anchorScrollY,
+                    posisiScrollY=posisiScrollY,
+                )
+
+            jarakAktif = abs(simpanganY) - self._config.deadzoneScroll
+            kekuatan = min(1.0, jarakAktif / self._config.rentangScrollPenuh)
+            faktorKecepatan = 0.35 * kekuatan + 0.65 * (kekuatan * kekuatan)
+
+            faktorArah = 1.0 if self._config.invertScroll else -1.0
+            tandaSimpangan = 1.0 if simpanganY > 0.0 else -1.0
+            arahTick = faktorArah * tandaSimpangan
+            self._labelScrollAktif = "SCROLL UP" if arahTick > 0.0 else "SCROLL DOWN"
+
+            if self._akumulatorTickScroll != 0.0 and (self._akumulatorTickScroll * arahTick) < 0.0:
+                self._akumulatorTickScroll = 0.0
+
+            self._akumulatorTickScroll += (
+                arahTick * faktorKecepatan * self._config.sensitivitasScroll * (dtMs / 1000.0)
+            )
             perintahScroll: list[PerintahAksi] = []
-            if abs(deltaY) > self._config.deadzoneScroll:
-                faktorArah = 1.0 if self._config.invertScroll else -1.0
-                deltaTick = round(faktorArah * deltaY * self._config.sensitivitasScroll)
-                if deltaTick != 0:
-                    perintahScroll = [ScrollVertikal(deltaTick)]
-                    self._anchorScrollY = posisiScrollY
-            return self._buatHasil(StatusGestur.SCROLL, perintahScroll, rasioCubitKiri, rasioCubitKanan, waktuMs)
+            if abs(self._akumulatorTickScroll) >= _AMBANG_AKUMULATOR_SCROLL:
+                deltaTick = int(math.trunc(self._akumulatorTickScroll))
+                self._akumulatorTickScroll -= deltaTick
+                perintahScroll = [ScrollVertikal(deltaTick)]
+
+            return self._buatHasil(
+                StatusGestur.SCROLL,
+                perintahScroll,
+                rasioCubitKiri,
+                rasioCubitKanan,
+                waktuMs,
+                anchorScrollY=self._anchorScrollY,
+                posisiScrollY=posisiScrollY,
+            )
 
         # zona pre-cubit membekukan kursor sebelum jari telunjuk menyentuh jempol
         if rasioCubitKiri <= self._config.ambangPreCubit and _apakahCubitKiriValid(landmark, rasioAspek):

@@ -43,7 +43,7 @@ uv run air-mouse --tanpa-hud
 | Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
 | Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 240 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
 | Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan satu kali per cubitan |
-| Scroll (`SCROLL`) | Telunjuk dan jari tengah lurus bersamaan, gerakkan naik atau turun | Menggulir halaman ke atas atau bawah |
+| Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (jadi titik netral), lalu geser sedikit dan tahan di atas/bawah titik netral | Scroll kontinu ke atas atau bawah sesuai jarak dari titik netral |
 | Pause / Resume (`PAUSE`) | Kepalkan seluruh jari (telunjuk sampai kelingking terlipat) `>= 750 ms` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
 
 Aplikasi otomatis mengunci ke **1 tangan pertama** yang masuk frame; tangan kedua yang masuk akan diabaikan sampai tangan pertama keluar dari frame selama beberapa frame. Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
@@ -93,8 +93,9 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   "durasiKepalPauseMs": 750,
   "cooldownPauseMs": 1000,
   "batasFrameLepasKunciTangan": 5,
-  "deadzoneScroll": 0.012,
-  "sensitivitasScroll": 900.0,
+  "deadzoneScroll": 0.045,
+  "sensitivitasScroll": 1800.0,
+  "rentangScrollPenuh": 0.16,
   "invertScroll": false,
   "lebarHud": 360,
   "tinggiHud": 270,

@@ -65,8 +65,9 @@ class ConfigAplikasi:
     durasiKepalPauseMs: int = 750
     cooldownPauseMs: int = 1000
     batasFrameLepasKunciTangan: int = 5
-    deadzoneScroll: float = 0.012
-    sensitivitasScroll: float = 900.0
+    deadzoneScroll: float = 0.045
+    sensitivitasScroll: float = 1800.0
+    rentangScrollPenuh: float = 0.16
     invertScroll: bool = False
     lebarHud: int = 360
     tinggiHud: int = 270
@@ -107,6 +108,7 @@ class ConfigAplikasi:
             "ambangKlikKananKeluar",
             "deadzoneScroll",
             "sensitivitasScroll",
+            "rentangScrollPenuh",
         )
         for namaField in fieldFloat:
             _validasiAngka(namaField, getattr(self, namaField))
@@ -149,7 +151,7 @@ class ConfigAplikasi:
             raise ValueError("Durasi dan radius gestur tidak boleh negatif")
         if self.batasFrameLepasKunciTangan <= 0:
             raise ValueError("batasFrameLepasKunciTangan harus lebih besar dari 0")
-        if self.deadzoneScroll < 0.0 or self.sensitivitasScroll <= 0.0:
+        if self.deadzoneScroll < 0.0 or self.sensitivitasScroll <= 0.0 or self.rentangScrollPenuh <= 0.0:
             raise ValueError("Parameter scroll tidak valid")
 
 

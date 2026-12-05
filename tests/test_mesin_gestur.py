@@ -232,59 +232,106 @@ def test_klik_kanan_sekali_per_cubitan_dengan_histeresis():
     assert hasilLepas.daftarPerintah == []
 
 
-def test_scroll_prioritas_di_atas_pre_pinch_dan_akumulatif():
+def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     mesin = MesinGestur(ConfigAplikasi())
 
     # jarakTelunjuk=0.30 harus masuk SCROLL (bukan SIAP_CUBIT) saat postur 2 jari lurus
     hasilMasuk = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.500), (600, 400), 100)
     assert hasilMasuk.status == StatusGestur.SCROLL
+    assert hasilMasuk.labelHud == "SCROLL"
+    assert hasilMasuk.anchorScrollY == pytest.approx(0.500)
+    assert hasilMasuk.posisiScrollY == pytest.approx(0.500)
     assert hasilMasuk.daftarPerintah == []
 
-    hasil1 = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.495), (600, 400), 133)
-    assert hasil1.status == StatusGestur.SCROLL
-    assert hasil1.daftarPerintah == []
+    # gerak sedikit di dalam deadzone (0.03 <= 0.045) harus tetap diam di zona netral
+    hasilNetral = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.530), (600, 400), 140)
+    assert hasilNetral.status == StatusGestur.SCROLL
+    assert hasilNetral.labelHud == "SCROLL"
+    assert hasilNetral.daftarPerintah == []
 
-    hasil2 = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.490), (600, 400), 166)
-    assert hasil2.status == StatusGestur.SCROLL
-    assert hasil2.daftarPerintah == []
+    # geser ke bawah (0.58) dan tahan diam -> terus scroll ke bawah secara kontinu
+    totalTickLambat = 0
+    for waktuMs in (180, 220, 260, 300, 340, 380):
+        hasilBawah = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.580), (600, 400), waktuMs)
+        assert hasilBawah.status == StatusGestur.SCROLL
+        assert hasilBawah.labelHud == "SCROLL DOWN"
+        assert hasilBawah.anchorScrollY == pytest.approx(0.500)
+        for perintah in hasilBawah.daftarPerintah:
+            assert isinstance(perintah, ScrollVertikal)
+            assert perintah.deltaTick < 0
+            totalTickLambat += abs(perintah.deltaTick)
+    assert totalTickLambat > 0
 
-    hasil3 = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.485), (600, 400), 200)
-    assert hasil3.status == StatusGestur.SCROLL
-    assert len(hasil3.daftarPerintah) == 1
-    assert isinstance(hasil3.daftarPerintah[0], ScrollVertikal)
-    assert hasil3.daftarPerintah[0].deltaTick > 0
+    # geser lebih jauh ke bawah (0.66) pada durasi sama -> kecepatan scroll jauh lebih tinggi
+    totalTickCepat = 0
+    for waktuMs in (420, 460, 500, 540, 580, 620):
+        hasilCepat = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), waktuMs)
+        assert hasilCepat.status == StatusGestur.SCROLL
+        assert hasilCepat.labelHud == "SCROLL DOWN"
+        for perintah in hasilCepat.daftarPerintah:
+            assert isinstance(perintah, ScrollVertikal)
+            assert perintah.deltaTick < 0
+            totalTickCepat += abs(perintah.deltaTick)
+    assert totalTickCepat > totalTickLambat * 2
 
-    # keluar dari SCROLL harus mereset anchorScrollY agar masuk ulang tidak melonjak
-    hasilKeluar = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK, yScroll=0.485), (600, 400), 240)
+    # geser ke atas melewati titik netral (0.40) -> berbalik arah menjadi SCROLL UP
+    totalTickAtas = 0
+    for waktuMs in (660, 700, 740, 780):
+        hasilAtas = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.400), (600, 400), waktuMs)
+        assert hasilAtas.status == StatusGestur.SCROLL
+        assert hasilAtas.labelHud == "SCROLL UP"
+        for perintah in hasilAtas.daftarPerintah:
+            assert isinstance(perintah, ScrollVertikal)
+            assert perintah.deltaTick > 0
+            totalTickAtas += perintah.deltaTick
+    assert totalTickAtas > 0
+
+    # lonjakan dt besar (5000 ms) ter-clamp (150 ms) agar tidak membanjiri ribuan tick
+    hasilLonjak = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), 5780)
+    assert len(hasilLonjak.daftarPerintah) == 1
+    assert isinstance(hasilLonjak.daftarPerintah[0], ScrollVertikal)
+    assert abs(hasilLonjak.daftarPerintah[0].deltaTick) <= 270
+
+    # timestamp duplikat (dt == 0) tidak boleh memicu scroll liar
+    hasilDup = mesin.evaluasi(buatDataTangan(0.30, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), 5780)
+    assert hasilDup.daftarPerintah == []
+
+    # keluar dari SCROLL lewat GERAK, cubit, pause, dan tangan hilang wajib mereset anchorScrollY
+    hasilKeluar = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK, yScroll=0.660), (600, 400), 5820)
     assert hasilKeluar.status == StatusGestur.GERAK
+    assert hasilKeluar.anchorScrollY is None
 
-    hasilMasukUlang = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.700), (600, 400), 280)
+    hasilMasukUlang = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.700), (600, 400), 5860)
     assert hasilMasukUlang.status == StatusGestur.SCROLL
+    assert hasilMasukUlang.anchorScrollY == pytest.approx(0.700)
     assert hasilMasukUlang.daftarPerintah == []
 
-    # keluar dari SCROLL lewat cubit, pause, dan tangan hilang juga wajib mereset anchorScrollY
-    mesin.evaluasi(buatDataTangan(0.18, 0.80, JARI_SCROLL, yScroll=0.700), (600, 400), 300)
-    mesin.evaluasi(buatDataTangan(0.18, 0.80, JARI_SCROLL, yScroll=0.700), (600, 400), 350)
-    mesin.evaluasi(buatDataTangan(0.33, 0.80, JARI_TUNJUK, yScroll=0.700), (600, 400), 380)
-    hasilSetelahCubit = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.300), (600, 400), 420)
+    mesin.evaluasi(buatDataTangan(0.18, 0.80, JARI_SCROLL, yScroll=0.700), (600, 400), 5900)
+    mesin.evaluasi(buatDataTangan(0.18, 0.80, JARI_SCROLL, yScroll=0.700), (600, 400), 5950)
+    mesin.evaluasi(buatDataTangan(0.33, 0.80, JARI_TUNJUK, yScroll=0.700), (600, 400), 5990)
+    hasilSetelahCubit = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.300), (600, 400), 6030)
     assert hasilSetelahCubit.status == StatusGestur.SCROLL
+    assert hasilSetelahCubit.anchorScrollY == pytest.approx(0.300)
     assert hasilSetelahCubit.daftarPerintah == []
 
-    mesin.togglePauseManual(450)
-    mesin.togglePauseManual(480)
-    hasilSetelahPause = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.800), (600, 400), 510)
+    mesin.togglePauseManual(6060)
+    mesin.togglePauseManual(6090)
+    hasilSetelahPause = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.800), (600, 400), 6120)
     assert hasilSetelahPause.status == StatusGestur.SCROLL
+    assert hasilSetelahPause.anchorScrollY == pytest.approx(0.800)
     assert hasilSetelahPause.daftarPerintah == []
 
-    mesin.evaluasi(None, None, 540)
-    hasilSetelahHilang = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.200), (600, 400), 580)
+    mesin.evaluasi(None, None, 6150)
+    hasilSetelahHilang = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.200), (600, 400), 6190)
     assert hasilSetelahHilang.status == StatusGestur.SCROLL
+    assert hasilSetelahHilang.anchorScrollY == pytest.approx(0.200)
     assert hasilSetelahHilang.daftarPerintah == []
 
-    # cek invertScroll=True membalik arah tick
+    # cek invertScroll=True membalik arah tick dan label
     mesinInvert = MesinGestur(ConfigAplikasi(invertScroll=True))
     mesinInvert.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.500), (600, 400), 100)
-    hasilInvert = mesinInvert.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.480), (600, 400), 140)
+    hasilInvert = mesinInvert.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL, yScroll=0.400), (600, 400), 220)
+    assert hasilInvert.labelHud == "SCROLL DOWN"
     assert len(hasilInvert.daftarPerintah) == 1
     assert isinstance(hasilInvert.daftarPerintah[0], ScrollVertikal)
     assert hasilInvert.daftarPerintah[0].deltaTick < 0

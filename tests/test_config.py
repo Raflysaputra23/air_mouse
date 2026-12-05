@@ -22,8 +22,9 @@ def test_default_config_sesuai_spec():
     assert cfg.durasiKepalPauseMs == 750
     assert cfg.cooldownPauseMs == 1000
     assert cfg.batasFrameLepasKunciTangan == 5
-    assert cfg.deadzoneScroll == 0.012
-    assert cfg.sensitivitasScroll == 900.0
+    assert cfg.deadzoneScroll == 0.045
+    assert cfg.sensitivitasScroll == 1800.0
+    assert cfg.rentangScrollPenuh == 0.16
     assert cfg.invertScroll is False
 
 
@@ -80,6 +81,8 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"durasiKonfirmasiCubitMs": -1},
         {"durasiKonfirmasiKlikKananMs": -5},
         {"batasFrameLepasKunciTangan": 0},
+        {"rentangScrollPenuh": 0},
+        {"rentangScrollPenuh": -0.1},
         {"lebarFrame": 0},
         {"tinggiFrame": -10},
         {"lebarHud": 0},

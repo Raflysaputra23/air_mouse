@@ -319,6 +319,30 @@ def test_gambar_overlay_kembalikan_ukuran_hud_valid():
     assert not np.array_equal(overlaySiap, overlayCubit)
     assert not np.array_equal(overlayCubit, overlayDrag)
 
+    hasilScrollNetral = HasilEvaluasi(
+        status=StatusGestur.SCROLL,
+        labelHud="SCROLL",
+        daftarPerintah=[],
+        rasioCubitKiri=0.70,
+        rasioCubitKanan=0.80,
+        anchorScrollY=0.50,
+        posisiScrollY=0.50,
+    )
+    hasilScrollBawah = HasilEvaluasi(
+        status=StatusGestur.SCROLL,
+        labelHud="SCROLL DOWN",
+        daftarPerintah=[],
+        rasioCubitKiri=0.70,
+        rasioCubitKanan=0.80,
+        anchorScrollY=0.50,
+        posisiScrollY=0.65,
+    )
+    overlayScrollNetral = hud.gambarOverlay(frameHitam, dataTangan, hasilScrollNetral, 29.0)
+    overlayScrollBawah = hud.gambarOverlay(frameHitam, dataTangan, hasilScrollBawah, 29.0)
+    assert overlayScrollBawah.shape == (270, 360, 3)
+    assert np.all(frameHitam == 0)
+    assert not np.array_equal(overlayScrollNetral, overlayScrollBawah)
+
 
 def test_tampilan_hud_lifecycle_sembunyi_dan_tombol_jendela(monkeypatch: pytest.MonkeyPatch):
     panggilan: list[tuple[str, tuple[object, ...]]] = []

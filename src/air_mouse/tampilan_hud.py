@@ -112,6 +112,52 @@ class TampilanHud:
         cv2.rectangle(kanvas, (x1, y1), (x2, y2), (20, 25, 30), 3)
         cv2.rectangle(kanvas, (x1, y1), (x2, y2), (255, 225, 90), 1)
 
+    def _gambarIndikatorScroll(
+        self,
+        kanvas: np.ndarray,
+        hasil: HasilEvaluasi,
+        lebarHud: int,
+        tinggiHud: int,
+    ) -> None:
+        if hasil.anchorScrollY is None or hasil.posisiScrollY is None:
+            return
+
+        yMin = _TINGGI_BAR_ATAS + 6
+        yMax = max(yMin, tinggiHud - _TINGGI_BAR_BAWAH - 6)
+
+        def _clampY(yNorm: float) -> int:
+            yMentah = _kePikselHud(0.5, yNorm, lebarHud, tinggiHud)[1]
+            return max(yMin, min(yMax, yMentah))
+
+        x2ActiveZone = max(0, min(lebarHud - 1, round((1.0 - self._config.areaAktif.marginKanan) * (lebarHud - 1))))
+        xIndikator = max(18, min(lebarHud - 18, x2ActiveZone - 12))
+
+        yNetral = _clampY(hasil.anchorScrollY)
+        yPosisi = _clampY(hasil.posisiScrollY)
+        yAtasZona = _clampY(hasil.anchorScrollY - self._config.deadzoneScroll)
+        yBawahZona = _clampY(hasil.anchorScrollY + self._config.deadzoneScroll)
+
+        # gambar batas zona netral dan arah panah joystick scroll
+        for yGaris in (yAtasZona, yBawahZona):
+            cv2.line(kanvas, (xIndikator - 8, yGaris), (xIndikator + 8, yGaris), (20, 25, 30), 3)
+            cv2.line(kanvas, (xIndikator - 8, yGaris), (xIndikator + 8, yGaris), (180, 195, 210), 1)
+        cv2.line(kanvas, (xIndikator - 10, yNetral), (xIndikator + 10, yNetral), (255, 255, 255), 1)
+        cv2.circle(kanvas, (xIndikator, yNetral), 4, (255, 255, 255), -1, cv2.LINE_AA)
+
+        simpangan = abs(hasil.posisiScrollY - hasil.anchorScrollY)
+        if simpangan > self._config.deadzoneScroll and yPosisi != yNetral:
+            cv2.arrowedLine(
+                kanvas,
+                (xIndikator, yNetral),
+                (xIndikator, yPosisi),
+                (0, 225, 255),
+                2,
+                cv2.LINE_AA,
+                tipLength=0.35,
+            )
+        else:
+            cv2.circle(kanvas, (xIndikator, yPosisi), 3, (210, 215, 220), -1, cv2.LINE_AA)
+
     def _gambarKerangkaTangan(
         self,
         kanvas: np.ndarray,
@@ -212,6 +258,8 @@ class TampilanHud:
         self._gambarActiveZone(kanvas, lebarHud, tinggiHud)
         if dataTangan is not None and len(dataTangan.titikLandmark) >= 21:
             self._gambarKerangkaTangan(kanvas, dataTangan, hasil.status, lebarHud, tinggiHud)
+        if hasil.status == StatusGestur.SCROLL:
+            self._gambarIndikatorScroll(kanvas, hasil, lebarHud, tinggiHud)
         self._gambarBarAtasDanBawah(kanvas, hasil, fps, lebarHud, tinggiHud)
         return kanvas
 
