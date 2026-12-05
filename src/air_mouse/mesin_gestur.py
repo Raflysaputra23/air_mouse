@@ -9,6 +9,17 @@ _DURASI_BADGE_DOUBLE_CLICK_MS = 500
 _BATAS_DT_SCROLL_MS = 150
 _AMBANG_AKUMULATOR_SCROLL = 24.0
 _MARGIN_LEPAS_DRAG_INSTAN = 0.08
+_JENDELA_RIWAYAT_CUBIT_MS = 220
+_JENDELA_ROLLBACK_CUBIT_MS = 200
+_JENDELA_DETEKSI_MENUTUP_MS = 140
+_MAKS_DURASI_FREEZE_MENUTUP_MS = 180
+_AMBANG_ZONA_MENUTUP = 0.58
+_DELTA_RASIO_MENUTUP = 0.14
+_DELTA_RASIO_ROLLBACK = 0.12
+_TOLERANSI_PUNCAK_ROLLBACK = 0.06
+_BATAS_GESER_TELAPAK_FREEZE = 0.16
+_BATAS_GESER_TELAPAK_ROLLBACK = 0.20
+_RADIUS_MAKS_ROLLBACK_PX = 240.0
 
 
 class StatusGestur(Enum):
@@ -86,6 +97,31 @@ class HasilEvaluasi:
     anchorScrollY: float | None = None
     posisiScrollY: float | None = None
     progresPause: float = 0.0
+
+
+@dataclass(frozen=True)
+class _RekamGerak:
+    waktuMs: int
+    posisiLayar: tuple[int, int]
+    rasioCubitKiri: float
+    pusatTelapak: tuple[float, float]
+
+
+def _jarak2DTitik(
+    titikA: tuple[float, float],
+    titikB: tuple[float, float],
+    rasioAspek: float = 1.0,
+) -> float:
+    return math.hypot((titikA[0] - titikB[0]) * rasioAspek, titikA[1] - titikB[1])
+
+
+def _hitungPusatTelapakStabil(
+    landmark: tuple[tuple[float, float, float], ...],
+) -> tuple[float, float]:
+    return (
+        (landmark[0][0] + landmark[5][0] + landmark[9][0]) / 3.0,
+        (landmark[0][1] + landmark[5][1] + landmark[9][1]) / 3.0,
+    )
 
 
 def _jarak2D(
@@ -213,6 +249,136 @@ class MesinGestur:
         self._waktuTogglePauseTerakhirMs: int | None = None
         self._waktuMulaiKonfirmasiCubitKiriMs: int | None = None
         self._waktuMulaiKonfirmasiKlikKananMs: int | None = None
+        self._riwayatGerak: list[_RekamGerak] = []
+        self._waktuMulaiFreezeMenutupMs: int | None = None
+        self._pusatTelapakFreezeMenutup: tuple[float, float] | None = None
+        self._rasioMinFreezeMenutup: float | None = None
+
+    def _resetFreezeMenutup(self) -> None:
+        self._waktuMulaiFreezeMenutupMs = None
+        self._pusatTelapakFreezeMenutup = None
+        self._rasioMinFreezeMenutup = None
+
+    def _catatRiwayatGerak(
+        self,
+        waktuMs: int,
+        posisiLayar: tuple[int, int],
+        rasioCubitKiri: float,
+        pusatTelapak: tuple[float, float],
+    ) -> None:
+        if self._riwayatGerak and waktuMs < self._riwayatGerak[-1].waktuMs:
+            self._riwayatGerak.clear()
+        self._riwayatGerak.append(
+            _RekamGerak(
+                waktuMs=waktuMs,
+                posisiLayar=posisiLayar,
+                rasioCubitKiri=rasioCubitKiri,
+                pusatTelapak=pusatTelapak,
+            )
+        )
+        batasWaktuMs = waktuMs - _JENDELA_RIWAYAT_CUBIT_MS
+        self._riwayatGerak = [rekam for rekam in self._riwayatGerak if rekam.waktuMs >= batasWaktuMs]
+
+    def _cariAnchorRollbackCubit(
+        self,
+        pusatTelapak: tuple[float, float],
+        skalaTelapak: float,
+        rasioAspek: float,
+        rasioCubitKiri: float,
+        waktuMs: int,
+    ) -> tuple[int, int] | None:
+        batasGeser = skalaTelapak * _BATAS_GESER_TELAPAK_ROLLBACK
+        kandidat = [
+            rekam
+            for rekam in self._riwayatGerak
+            if 0 <= (waktuMs - rekam.waktuMs) <= _JENDELA_ROLLBACK_CUBIT_MS
+            and _jarak2DTitik(rekam.pusatTelapak, pusatTelapak, rasioAspek) <= batasGeser
+        ]
+        if not kandidat:
+            return None
+
+        rasioMaks = max(rekam.rasioCubitKiri for rekam in kandidat)
+        if (rasioMaks - rasioCubitKiri) < _DELTA_RASIO_ROLLBACK:
+            return None
+
+        ambangPuncak = rasioMaks - _TOLERANSI_PUNCAK_ROLLBACK
+        terpilih: _RekamGerak | None = None
+        for rekam in reversed(kandidat):
+            if rekam.rasioCubitKiri >= ambangPuncak:
+                terpilih = rekam
+                break
+        if terpilih is None:
+            return None
+
+        if (
+            self._posisiKursorTerakhir is not None
+            and _jarakPx(terpilih.posisiLayar, self._posisiKursorTerakhir) > _RADIUS_MAKS_ROLLBACK_PX
+        ):
+            return None
+        return terpilih.posisiLayar
+
+    def _apakahSedangMenutupCubit(
+        self,
+        landmark: tuple[tuple[float, float, float], ...],
+        rasioCubitKiri: float,
+        pusatTelapak: tuple[float, float],
+        skalaTelapak: float,
+        rasioAspek: float,
+        waktuMs: int,
+    ) -> bool:
+        batasGeser = skalaTelapak * _BATAS_GESER_TELAPAK_FREEZE
+        if self._waktuMulaiFreezeMenutupMs is not None:
+            durasiFreeze = max(0, waktuMs - self._waktuMulaiFreezeMenutupMs)
+            telapakBergeser = (
+                self._pusatTelapakFreezeMenutup is not None
+                and _jarak2DTitik(self._pusatTelapakFreezeMenutup, pusatTelapak, rasioAspek) > batasGeser
+            )
+            batalCubit = (
+                self._rasioMinFreezeMenutup is not None
+                and rasioCubitKiri > (self._rasioMinFreezeMenutup + 0.04)
+            )
+            if (
+                durasiFreeze >= _MAKS_DURASI_FREEZE_MENUTUP_MS
+                or not _apakahCubitKiriValid(landmark, rasioAspek)
+                or rasioCubitKiri > _AMBANG_ZONA_MENUTUP
+                or batalCubit
+                or telapakBergeser
+            ):
+                self._resetFreezeMenutup()
+                return False
+            self._rasioMinFreezeMenutup = (
+                rasioCubitKiri
+                if self._rasioMinFreezeMenutup is None
+                else min(self._rasioMinFreezeMenutup, rasioCubitKiri)
+            )
+            return True
+
+        if (
+            self._posisiKursorTerakhir is None
+            or not self._riwayatGerak
+            or rasioCubitKiri > _AMBANG_ZONA_MENUTUP
+            or not _apakahCubitKiriValid(landmark, rasioAspek)
+        ):
+            return False
+
+        kandidat = [
+            rekam
+            for rekam in self._riwayatGerak
+            if 0 <= (waktuMs - rekam.waktuMs) <= _JENDELA_DETEKSI_MENUTUP_MS
+            and _jarak2DTitik(rekam.pusatTelapak, pusatTelapak, rasioAspek) <= batasGeser
+        ]
+        if not kandidat:
+            return False
+
+        rasioPuncak = max(rekam.rasioCubitKiri for rekam in kandidat)
+        if (rasioPuncak - rasioCubitKiri) >= _DELTA_RASIO_MENUTUP and rasioCubitKiri < (
+            self._riwayatGerak[-1].rasioCubitKiri - 0.02
+        ):
+            self._waktuMulaiFreezeMenutupMs = waktuMs
+            self._pusatTelapakFreezeMenutup = pusatTelapak
+            self._rasioMinFreezeMenutup = rasioCubitKiri
+            return True
+        return False
 
     def _resetScroll(self) -> None:
         self._anchorScrollY = None
@@ -229,6 +395,8 @@ class MesinGestur:
         self._wajibLepasTelapakPause = False
         self._waktuMulaiKonfirmasiCubitKiriMs = None
         self._waktuMulaiKonfirmasiKlikKananMs = None
+        self._resetFreezeMenutup()
+        self._riwayatGerak.clear()
         if resetRiwayatKlik:
             self._waktuKlikTerakhirMs = None
             self._posisiKlikTerakhir = None
@@ -336,19 +504,36 @@ class MesinGestur:
         waktuMs: int,
         rasioCubitKiri: float,
         rasioCubitKanan: float,
+        pusatTelapak: tuple[float, float],
+        skalaTelapak: float,
+        rasioAspek: float,
     ) -> HasilEvaluasi:
         perintahSiap: list[PerintahAksi] = []
         if self._statusSekarang != StatusGestur.SIAP_CUBIT:
-            if self._cocokJendelaDoubleClick(posisiLayar, waktuMs):
+            anchorRollback = self._cariAnchorRollbackCubit(
+                pusatTelapak,
+                skalaTelapak,
+                rasioAspek,
+                rasioCubitKiri,
+                waktuMs,
+            )
+            posisiReferensi = anchorRollback if anchorRollback is not None else posisiLayar
+            if self._cocokJendelaDoubleClick(posisiReferensi, waktuMs):
                 assert self._posisiKlikTerakhir is not None
                 anchorSiap = self._posisiKlikTerakhir
                 self._anchorCubit = anchorSiap
                 self._posisiKursorTerakhir = anchorSiap
                 perintahSiap = [PindahKursor(anchorSiap[0], anchorSiap[1])]
+            elif anchorRollback is not None:
+                self._anchorCubit = anchorRollback
+                if self._posisiKursorTerakhir is not None and anchorRollback != self._posisiKursorTerakhir:
+                    perintahSiap = [PindahKursor(anchorRollback[0], anchorRollback[1])]
+                self._posisiKursorTerakhir = anchorRollback
             else:
                 self._anchorCubit = (
                     self._posisiKursorTerakhir if self._posisiKursorTerakhir is not None else posisiLayar
                 )
+        self._resetFreezeMenutup()
         return self._buatHasil(StatusGestur.SIAP_CUBIT, perintahSiap, rasioCubitKiri, rasioCubitKanan, waktuMs)
 
     def evaluasi(
@@ -412,6 +597,7 @@ class MesinGestur:
         assert rasioCubitKanan is not None
         statusJari = dataTangan.statusJari
         landmark = dataTangan.titikLandmark
+        pusatTelapak = _hitungPusatTelapakStabil(landmark)
 
         # DRAG kebal terhadap telapak-pause agar drag lama tidak terputus
         if self._statusSekarang == StatusGestur.DRAG:
@@ -462,6 +648,8 @@ class MesinGestur:
                 self._waktuKlikTerakhirMs = waktuMs
                 self._anchorCubit = None
                 self._waktuMulaiCubitMs = None
+                self._riwayatGerak.clear()
+                self._resetFreezeMenutup()
                 statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                 return self._buatHasil(statusBerikut, [KlikKiri()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
@@ -473,6 +661,8 @@ class MesinGestur:
                 self._posisiKlikTerakhir = None
                 self._waktuMulaiBadgeDoubleClickMs = None
                 self._waktuMulaiLepasDragMs = None
+                self._riwayatGerak.clear()
+                self._resetFreezeMenutup()
                 return self._buatHasil(StatusGestur.DRAG, [MulaiDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
             return self._buatHasil(StatusGestur.CUBIT_KIRI_TAHAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -480,6 +670,8 @@ class MesinGestur:
         if self._statusSekarang == StatusGestur.CUBIT_KANAN:
             self._waktuMulaiTelapakPauseMs = None
             self._wajibLepasTelapakPause = False
+            self._riwayatGerak.clear()
+            self._resetFreezeMenutup()
             if rasioCubitKanan >= self._config.ambangKlikKananKeluar:
                 statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                 return self._buatHasil(statusBerikut, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -508,21 +700,45 @@ class MesinGestur:
             if (waktuMs - self._waktuMulaiKonfirmasiCubitKiriMs) >= self._config.durasiKonfirmasiCubitMs:
                 self._waktuMulaiKonfirmasiCubitKiriMs = None
                 perintahCubit: list[PerintahAksi] = []
-                if self._cocokJendelaDoubleClick(posisiLayar, waktuMs):
+                if self._statusSekarang == StatusGestur.SIAP_CUBIT:
+                    anchorRollback = None
+                    posisiReferensi = self._anchorCubit if self._anchorCubit is not None else posisiLayar
+                else:
+                    anchorRollback = self._cariAnchorRollbackCubit(
+                        pusatTelapak,
+                        dataTangan.skalaTelapak,
+                        rasioAspek,
+                        rasioCubitKiri,
+                        waktuMs,
+                    )
+                    posisiReferensi = anchorRollback if anchorRollback is not None else posisiLayar
+
+                if self._cocokJendelaDoubleClick(posisiReferensi, waktuMs):
                     assert self._posisiKlikTerakhir is not None
                     anchor = self._posisiKlikTerakhir
-                    if self._statusSekarang != StatusGestur.SIAP_CUBIT or self._anchorCubit != anchor:
+                    if (
+                        self._statusSekarang != StatusGestur.SIAP_CUBIT
+                        or self._anchorCubit != anchor
+                        or self._posisiKursorTerakhir != anchor
+                    ):
                         perintahCubit = [PindahKursor(anchor[0], anchor[1])]
                     self._anchorCubit = anchor
                     self._posisiKursorTerakhir = anchor
                 else:
                     if self._statusSekarang == StatusGestur.SIAP_CUBIT and self._anchorCubit is not None:
                         anchor = self._anchorCubit
+                    elif anchorRollback is not None:
+                        anchor = anchorRollback
+                        if self._posisiKursorTerakhir is not None and anchor != self._posisiKursorTerakhir:
+                            perintahCubit = [PindahKursor(anchor[0], anchor[1])]
+                        self._posisiKursorTerakhir = anchor
                     elif self._posisiKursorTerakhir is not None:
                         anchor = self._posisiKursorTerakhir
                     else:
                         anchor = posisiLayar
                     self._anchorCubit = anchor
+                self._riwayatGerak.clear()
+                self._resetFreezeMenutup()
                 self._waktuMulaiCubitMs = waktuMs
                 return self._buatHasil(
                     StatusGestur.CUBIT_KIRI_TAHAN,
@@ -531,7 +747,15 @@ class MesinGestur:
                     rasioCubitKanan,
                     waktuMs,
                 )
-            return self._masukAtauPertahankanSiapCubit(posisiLayar, waktuMs, rasioCubitKiri, rasioCubitKanan)
+            return self._masukAtauPertahankanSiapCubit(
+                posisiLayar,
+                waktuMs,
+                rasioCubitKiri,
+                rasioCubitKanan,
+                pusatTelapak,
+                dataTangan.skalaTelapak,
+                rasioAspek,
+            )
 
         self._waktuMulaiKonfirmasiCubitKiriMs = None
 
@@ -541,6 +765,8 @@ class MesinGestur:
             self._waktuMulaiCubitMs = None
             self._waktuMulaiBadgeDoubleClickMs = None
             self._waktuMulaiKonfirmasiKlikKananMs = None
+            self._riwayatGerak.clear()
+            self._resetFreezeMenutup()
             posisiScrollY = (landmark[8][1] + landmark[12][1]) / 2.0
             if self._anchorScrollY is None:
                 self._anchorScrollY = posisiScrollY
@@ -613,7 +839,15 @@ class MesinGestur:
         # zona pre-cubit membekukan kursor sebelum jari telunjuk menyentuh jempol
         if rasioCubitKiri <= self._config.ambangPreCubit and _apakahCubitKiriValid(landmark, rasioAspek):
             self._waktuMulaiKonfirmasiKlikKananMs = None
-            return self._masukAtauPertahankanSiapCubit(posisiLayar, waktuMs, rasioCubitKiri, rasioCubitKanan)
+            return self._masukAtauPertahankanSiapCubit(
+                posisiLayar,
+                waktuMs,
+                rasioCubitKiri,
+                rasioCubitKanan,
+                pusatTelapak,
+                dataTangan.skalaTelapak,
+                rasioAspek,
+            )
 
         if (
             rasioCubitKanan <= self._config.ambangKlikKananMasuk
@@ -626,6 +860,8 @@ class MesinGestur:
             self._anchorCubit = None
             self._waktuMulaiCubitMs = None
             self._waktuMulaiBadgeDoubleClickMs = None
+            self._riwayatGerak.clear()
+            self._resetFreezeMenutup()
             if self._waktuMulaiKonfirmasiKlikKananMs is None:
                 self._waktuMulaiKonfirmasiKlikKananMs = waktuMs
             if (waktuMs - self._waktuMulaiKonfirmasiKlikKananMs) >= self._config.durasiKonfirmasiKlikKananMs:
@@ -638,11 +874,22 @@ class MesinGestur:
         self._waktuMulaiCubitMs = None
         self._waktuMulaiLepasDragMs = None
         if _apakahPosturGerak(statusJari):
+            if self._apakahSedangMenutupCubit(
+                landmark,
+                rasioCubitKiri,
+                pusatTelapak,
+                dataTangan.skalaTelapak,
+                rasioAspek,
+                waktuMs,
+            ):
+                return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             perintahGerak: list[PerintahAksi] = []
             if posisiLayar is not None:
                 self._posisiKursorTerakhir = posisiLayar
+                self._catatRiwayatGerak(waktuMs, posisiLayar, rasioCubitKiri, pusatTelapak)
                 perintahGerak = [PindahKursor(posisiLayar[0], posisiLayar[1])]
             return self._buatHasil(StatusGestur.GERAK, perintahGerak, rasioCubitKiri, rasioCubitKanan, waktuMs)
+        self._resetFreezeMenutup()
         return self._buatHasil(
             StatusGestur.DIAM,
             [],
