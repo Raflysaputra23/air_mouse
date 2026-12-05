@@ -7,7 +7,7 @@ import time
 from typing import Any, Callable
 
 from air_mouse.config import ConfigAplikasi, muatConfig
-from air_mouse.filter_halus import FilterSatuEuro2D, petakanKeLayar
+from air_mouse.filter_halus import FilterSatuEuro2D, petakanKeLayarHalus
 from air_mouse.hotkey_global import AksiHotkey, ListenerHotkeyGlobal
 from air_mouse.kamera import ErrorKamera, KameraThread
 from air_mouse.kontrol_mouse import KontrolMouseWin32
@@ -65,6 +65,7 @@ def _buatKomponenBawaan(config: ConfigAplikasi) -> dict[str, Any]:
         minCutoff=config.minCutoff,
         beta=config.beta,
         dCutoff=config.dCutoff,
+        deadzonePx=config.deadzoneKursorPx,
     )
     mesin = MesinGestur(config)
     hotkey = ListenerHotkeyGlobal()
@@ -169,7 +170,7 @@ def _jalankanLoopUtama(
         posisiLayar: tuple[int, int] | None = None
         if dataTangan is not None and len(dataTangan.titikLandmark) >= 21:
             ujungTelunjuk = dataTangan.titikLandmark[8]
-            xMentah, yMentah = petakanKeLayar(
+            xMentah, yMentah = petakanKeLayarHalus(
                 ujungTelunjuk[0],
                 ujungTelunjuk[1],
                 config.areaAktif,

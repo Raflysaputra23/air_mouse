@@ -9,6 +9,9 @@ def test_default_config_sesuai_spec():
     assert cfg.lebarFrame == 640
     assert cfg.tinggiFrame == 480
     assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.15, 0.25)
+    assert cfg.minCutoff == 0.55
+    assert cfg.beta == 0.007
+    assert cfg.deadzoneKursorPx == 3.5
     assert cfg.ambangPreCubit == 0.29
     assert cfg.ambangCubitMasuk == 0.23
     assert cfg.ambangCubitKeluar == 0.28
@@ -97,6 +100,7 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"ambangDragKeluar": 0.20},
         {"ambangKlikKananMasuk": 0.35, "ambangKlikKananKeluar": 0.32},
         {"durasiKonfirmasiLepasDragMs": -1},
+        {"deadzoneKursorPx": -0.5},
         {"durasiKonfirmasiCubitMs": -1},
         {"durasiKonfirmasiKlikKananMs": -5},
         {"durasiPauseTelapakMs": -1},

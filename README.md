@@ -79,8 +79,9 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
     "marginAtas": 0.15,
     "marginBawah": 0.25
   },
-  "minCutoff": 1.2,
-  "beta": 0.04,
+  "minCutoff": 0.55,
+  "beta": 0.007,
+  "deadzoneKursorPx": 3.5,
   "ambangPreCubit": 0.29,
   "ambangCubitMasuk": 0.23,
   "ambangCubitKeluar": 0.28,

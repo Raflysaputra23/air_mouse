@@ -49,9 +49,10 @@ class ConfigAplikasi:
     targetFps: int = 30
     mirrorHorizontal: bool = True
     areaAktif: AreaAktif = AreaAktif()
-    minCutoff: float = 1.2
-    beta: float = 0.04
+    minCutoff: float = 0.55
+    beta: float = 0.007
     dCutoff: float = 1.0
+    deadzoneKursorPx: float = 3.5
     ambangPreCubit: float = 0.29
     ambangCubitMasuk: float = 0.23
     ambangCubitKeluar: float = 0.28
@@ -104,6 +105,7 @@ class ConfigAplikasi:
             "minCutoff",
             "beta",
             "dCutoff",
+            "deadzoneKursorPx",
             "ambangPreCubit",
             "ambangCubitMasuk",
             "ambangCubitKeluar",
@@ -143,7 +145,7 @@ class ConfigAplikasi:
                 "Harus memenuhi 0 < ambangKlikKananMasuk < ambangKlikKananKeluar"
             )
 
-        if self.minCutoff <= 0.0 or self.dCutoff <= 0.0 or self.beta < 0.0:
+        if self.minCutoff <= 0.0 or self.dCutoff <= 0.0 or self.beta < 0.0 or self.deadzoneKursorPx < 0.0:
             raise ValueError("Parameter One-Euro Filter tidak valid")
         if (
             self.durasiDragMs < 0
