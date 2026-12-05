@@ -1222,3 +1222,76 @@ def test_postur_menghadap_kamera_pakai_kedalaman_z_tanpa_rusak_samping():
     assert mesinSamping.evaluasi(_buatDataZ(0.15, 0.80, JARI_TUNJUK, 80, z4=0.0, z8=-0.02), (200, 200), 80).status == StatusGestur.SIAP_CUBIT
     assert mesinSamping.evaluasi(_buatDataZ(0.15, 0.80, JARI_TUNJUK, 110, z4=0.0, z8=-0.02), (200, 200), 110).status == StatusGestur.CUBIT_KIRI_TAHAN
     assert mesinSamping.evaluasi(_buatDataZ(0.35, 0.80, JARI_TUNJUK, 140), (200, 200), 140).daftarPerintah == [KlikKiri()]
+
+
+def test_mengepal_tidak_pernah_klik_atau_drag_dan_mengepal_saat_drag_langsung_diam():
+    def _landmarkKepalDasar() -> list[tuple[float, float, float]]:
+        lm = [(0.50, 0.80, 0.0)] * 21
+        lm[0] = (0.50, 0.80, 0.0)
+        lm[1] = (0.42, 0.72, 0.0)
+        lm[2] = (0.39, 0.65, 0.0)
+        lm[3] = (0.41, 0.58, 0.0)
+        lm[4] = (0.42, 0.52, -0.02)
+        lm[5] = (0.44, 0.58, 0.0)
+        lm[6] = (0.44, 0.48, -0.005)
+        lm[7] = (0.44, 0.55, -0.015)
+        lm[8] = (0.44, 0.60, -0.025)
+        lm[9] = (0.50, 0.56, 0.0)
+        lm[10] = (0.50, 0.43, 0.0)
+        lm[11] = (0.50, 0.52, 0.0)
+        lm[12] = (0.50, 0.59, -0.004)
+        lm[13] = (0.56, 0.58, 0.0)
+        lm[14] = (0.56, 0.46, 0.0)
+        lm[15] = (0.56, 0.54, 0.0)
+        lm[16] = (0.56, 0.61, 0.0)
+        lm[17] = (0.62, 0.61, 0.0)
+        lm[18] = (0.62, 0.50, 0.0)
+        lm[19] = (0.62, 0.57, 0.0)
+        lm[20] = (0.62, 0.64, 0.0)
+        return lm
+
+    mesin = MesinGestur(ConfigAplikasi())
+    lmKepal = _landmarkKepalDasar()
+    # tahan posisi mengepal lama (> 500 ms) -> tetap DIAM dan tidak pernah masuk SIAP_CUBIT / KlikKiri / DRAG
+    for waktuMs in (100, 140, 220, 500, 700):
+        dataKepal = ekstrakDataTangan(lmKepal, waktuMs=waktuMs)
+        assert dataKepal is not None
+        hasil = mesin.evaluasi(dataKepal, (400, 400), waktuMs)
+        assert hasil.status == StatusGestur.DIAM
+        assert hasil.daftarPerintah == []
+
+    # masuk DRAG dengan cubit valid, lalu tangan diubah mengepal -> langsung LepasDrag dan menjadi DIAM
+    lmCubit = _landmarkKepalDasar()
+    lmCubit[3] = (0.37, 0.54, 0.0)
+    lmCubit[4] = (0.35, 0.50, 0.0)
+    lmCubit[6] = (0.43, 0.44, 0.0)
+    lmCubit[7] = (0.40, 0.46, 0.0)
+    lmCubit[8] = (0.37, 0.49, 0.0)
+
+    for waktuMs in (750, 780, 810):
+        dataCubit = ekstrakDataTangan(lmCubit, waktuMs=waktuMs)
+        assert dataCubit is not None
+        mesin.evaluasi(dataCubit, (400, 400), waktuMs)
+    hasilDrag = mesin.evaluasi(ekstrakDataTangan(lmCubit, waktuMs=1180), (420, 410), 1180)
+    assert hasilDrag.status == StatusGestur.DRAG
+    assert hasilDrag.daftarPerintah == [MulaiDrag()]
+
+    hasilKepalSaatDrag = mesin.evaluasi(
+        ekstrakDataTangan(lmKepal, waktuMs=1220),
+        (430, 420),
+        1220,
+    )
+    assert hasilKepalSaatDrag.status == StatusGestur.DIAM
+    assert hasilKepalSaatDrag.daftarPerintah == [LepasDrag()]
+
+    # kembali melakukan cubit cepat setelah mengepal -> KlikKiri tetap akurat
+    lmBuka = _landmarkKepalDasar()
+    lmBuka[3] = (0.31, 0.58, 0.0)
+    lmBuka[4] = (0.26, 0.52, 0.0)
+    lmBuka[7] = (0.44, 0.35, 0.0)
+    lmBuka[8] = (0.44, 0.25, 0.0)
+    assert mesin.evaluasi(ekstrakDataTangan(lmCubit, waktuMs=1280), (430, 420), 1280).status == StatusGestur.SIAP_CUBIT
+    assert mesin.evaluasi(ekstrakDataTangan(lmCubit, waktuMs=1310), (430, 420), 1310).status == StatusGestur.CUBIT_KIRI_TAHAN
+    hasilKlik = mesin.evaluasi(ekstrakDataTangan(lmBuka, waktuMs=1350), (430, 420), 1350)
+    assert hasilKlik.status == StatusGestur.GERAK
+    assert hasilKlik.daftarPerintah == [KlikKiri()]

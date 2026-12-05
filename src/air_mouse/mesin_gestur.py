@@ -216,6 +216,22 @@ def _apakahPosturGerak(statusJari: StatusJari) -> bool:
     )
 
 
+def _apakahUjungMajuKeKamera(
+    titikPangkal: tuple[float, float, float],
+    titikUjung: tuple[float, float, float],
+    skalaTelapak: float,
+    rasioAspek: float,
+    ambang: float = 0.18,
+) -> bool:
+    if (
+        skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN
+        or not math.isfinite(titikPangkal[2])
+        or not math.isfinite(titikUjung[2])
+    ):
+        return False
+    return (((titikPangkal[2] - titikUjung[2]) * rasioAspek) / skalaTelapak) > ambang
+
+
 def _apakahCubitKiriValid(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
@@ -226,14 +242,19 @@ def _apakahCubitKiriValid(
         landmark[4], landmark[8], skalaTelapak, rasioAspek, jariLurus=telunjukLurus
     ):
         return False
+    # gunakan jarak 3D hanya bila ujung telunjuk benar-benar maju ke depan kamera agar kepalan tidak ikut lolos
+    majuKeKamera = _apakahUjungMajuKeKamera(
+        landmark[5], landmark[8], skalaTelapak, rasioAspek, 0.18
+    ) and _apakahUjungMajuKeKamera(landmark[6], landmark[8], skalaTelapak, rasioAspek, 0.12)
+    jarakFn = _jarak3D if majuKeKamera else _jarak2D
     # pastikan jempol menuju ujung telunjuk dan ujung telunjuk tidak terlipat ke dalam telapak
     jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
-    jarakSendi = _jarak3D(landmark[4], landmark[6], rasioAspek)
+    jarakSendi = jarakFn(landmark[4], landmark[6], rasioAspek)
     if jarakUjung > (jarakSendi * 1.15):
         return False
-    jarakTipKeWrist = _jarak3D(landmark[8], landmark[0], rasioAspek)
-    jarakMcpKeWrist = _jarak3D(landmark[5], landmark[0], rasioAspek)
-    jarakPipKeWrist = _jarak3D(landmark[6], landmark[0], rasioAspek)
+    jarakTipKeWrist = jarakFn(landmark[8], landmark[0], rasioAspek)
+    jarakMcpKeWrist = jarakFn(landmark[5], landmark[0], rasioAspek)
+    jarakPipKeWrist = jarakFn(landmark[6], landmark[0], rasioAspek)
     return jarakTipKeWrist > (jarakMcpKeWrist * 0.82) and jarakTipKeWrist >= (jarakPipKeWrist * 0.65)
 
 
@@ -244,14 +265,19 @@ def _apakahPosturDragValid(
 ) -> bool:
     if _selisihKedalamanNorm(landmark[4], landmark[8], skalaTelapak, rasioAspek) > 0.40:
         return False
+    majuKeKamera = _apakahUjungMajuKeKamera(
+        landmark[5], landmark[8], skalaTelapak, rasioAspek, 0.18
+    ) and _apakahUjungMajuKeKamera(landmark[6], landmark[8], skalaTelapak, rasioAspek, 0.12)
+    jarakFn = _jarak3D if majuKeKamera else _jarak2D
     # pastikan tangan tetap dalam postur cubit jempol-telunjuk bukan tergenggam
     jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
-    jarakSendi = _jarak3D(landmark[4], landmark[6], rasioAspek)
+    jarakSendi = jarakFn(landmark[4], landmark[6], rasioAspek)
     if jarakUjung > (jarakSendi * 1.15):
         return False
-    jarakTipKeWrist = _jarak3D(landmark[8], landmark[0], rasioAspek)
-    jarakMcpKeWrist = _jarak3D(landmark[5], landmark[0], rasioAspek)
-    return jarakTipKeWrist > (jarakMcpKeWrist * 0.82)
+    jarakTipKeWrist = jarakFn(landmark[8], landmark[0], rasioAspek)
+    jarakMcpKeWrist = jarakFn(landmark[5], landmark[0], rasioAspek)
+    jarakPipKeWrist = jarakFn(landmark[6], landmark[0], rasioAspek)
+    return jarakTipKeWrist > (jarakMcpKeWrist * 0.82) and jarakTipKeWrist >= (jarakPipKeWrist * 0.65)
 
 
 def _apakahTengahTerbukaUntukCubit(

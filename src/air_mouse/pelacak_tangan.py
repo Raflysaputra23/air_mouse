@@ -34,12 +34,14 @@ _RASIO_JEMPOL_TERANGKAT_TELUNJUK = 0.35
 _RASIO_JEMPOL_TERANGKAT_KELINGKING = 1.05
 _COS_MIN_ARAH_ATAS_JEMPOL = 0.25
 _COS_MIN_TERANGKAT_JEMPOL = 0.50
-_RASIO_KEPAL_TIP_PIP = 1.05
-_RASIO_KEPAL_TELUNJUK_PIP = 0.98
-_RASIO_KEPAL_JARAK_TELUNJUK_TENGAH = 0.38
-_RASIO_KEPAL_TELUNJUK_TERHADAP_TENGAH = 1.18
-_RASIO_KEPAL_TELUNJUK_MCP = 1.05
-_RASIO_KEPAL_JEMPOL_TENGAH = 0.32
+_RASIO_KEPAL_TIP_PIP = 1.10
+_RASIO_KEPAL_TELUNJUK_PIP = 1.03
+_RASIO_KEPAL_JARAK_TELUNJUK_TENGAH = 0.48
+_RASIO_KEPAL_TELUNJUK_TERHADAP_TENGAH = 1.22
+_RASIO_KEPAL_TELUNJUK_MCP = 1.12
+_RASIO_KEPAL_TELUNJUK_KE_MCP = 0.42
+_RASIO_KEPAL_JEMPOL_TENGAH = 0.36
+_RASIO_KEPAL_JEMPOL_PIP_TELUNJUK = 0.30
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 _FAKTOR_JARAK_SATU_TANGAN = 1.8
@@ -552,16 +554,36 @@ def _apakahTanganMenggenggam(
         jarakTelunjukWrist <= (jarakTelunjukMcpWrist * _RASIO_KEPAL_TELUNJUK_MCP)
         and jarakJempolKeTengah <= (skalaEfektif * _RASIO_KEPAL_JEMPOL_TENGAH)
     )
-    # cubit atau telunjuk yang menjulur ke depan kamera bukan kepalan penuh
+    # cubit depan sejati (ujung telunjuk dan jempol menjulur bersama ke depan kamera) bukan kepalan
     if (
         math.isfinite(titikTerpilih[8][2])
-        and math.isfinite(titikTerpilih[6][2])
+        and math.isfinite(titikTerpilih[5][2])
         and math.isfinite(titikTerpilih[12][2])
-        and ((titikTerpilih[6][2] - titikTerpilih[8][2]) * rasioAspek) > (skalaEfektif * 0.08)
-        and ((titikTerpilih[12][2] - titikTerpilih[8][2]) * rasioAspek) > (skalaEfektif * 0.08)
+        and math.isfinite(titikTerpilih[4][2])
+        and ((titikTerpilih[5][2] - titikTerpilih[8][2]) * rasioAspek) > (skalaEfektif * 0.22)
+        and ((titikTerpilih[12][2] - titikTerpilih[8][2]) * rasioAspek) > (skalaEfektif * 0.20)
+        and _jarak2DAspek(titikTerpilih[4], titikTerpilih[8], rasioAspek) <= (skalaEfektif * 0.25)
+        and (abs(titikTerpilih[4][2] - titikTerpilih[8][2]) * rasioAspek) <= (skalaEfektif * 0.15)
     ):
         return False
-    return barisanKepalRapat or jempolMelintangKepal
+
+    jarakTelunjukKeMcp = _jarak2DAspek(titikTerpilih[8], titikTerpilih[5], rasioAspek)
+    telunjukMelipatKeTelapak = (
+        jarakTelunjukWrist <= (jarakTelunjukMcpWrist * _RASIO_KEPAL_TELUNJUK_MCP)
+        and jarakTelunjukKeMcp <= (skalaEfektif * _RASIO_KEPAL_TELUNJUK_KE_MCP)
+    )
+    jarakJempolPipTelunjuk = _jarak2DAspek(titikTerpilih[4], titikTerpilih[6], rasioAspek)
+    jarakJempolUjungTelunjuk = _jarak2DAspek(titikTerpilih[4], titikTerpilih[8], rasioAspek)
+    jempolMenutupTelunjuk = (
+        jarakJempolPipTelunjuk <= (skalaEfektif * _RASIO_KEPAL_JEMPOL_PIP_TELUNJUK)
+        and jarakJempolPipTelunjuk <= (jarakJempolUjungTelunjuk * 1.05)
+    )
+    return (
+        barisanKepalRapat
+        or telunjukMelipatKeTelapak
+        or jempolMelintangKepal
+        or jempolMenutupTelunjuk
+    )
 
 
 def hitungStatusJari(

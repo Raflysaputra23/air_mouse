@@ -777,3 +777,32 @@ def test_jari_lurus_dan_kepalan_menghadap_kamera_via_z_tanpa_ganggu_2d():
     assert statusKepal.menggenggam is True
 
 
+def test_kepalan_berbagai_variasi_selalu_menggenggam_dan_cubit_tetap_valid():
+    # kepalan dengan jempol menempel di samping/ruas PIP telunjuk wajib menggenggam=True
+    landmarkKepalJempolSamping = _buatLandmarkTangan(telunjukLurus=False, jempolLurus=False)
+    landmarkKepalJempolSamping[6] = (0.44, 0.49, 0.0)
+    landmarkKepalJempolSamping[8] = (0.44, 0.60, 0.0)
+    landmarkKepalJempolSamping[4] = (0.41, 0.51, 0.0)
+    landmarkKepalJempolSamping[12] = (0.51, 0.61, 0.0)
+    assert hitungStatusJari(landmarkKepalJempolSamping).menggenggam is True
+
+    # kepalan agak miring dengan variasi kedalaman Z ringan (~0.10 * skala) wajib tetap menggenggam=True
+    landmarkKepalMiringZ = _buatLandmarkTangan(telunjukLurus=False, jempolLurus=False)
+    landmarkKepalMiringZ[5] = (0.44, 0.58, 0.00)
+    landmarkKepalMiringZ[6] = (0.44, 0.46, -0.005)
+    landmarkKepalMiringZ[8] = (0.44, 0.59, -0.028)
+    landmarkKepalMiringZ[12] = (0.50, 0.59, -0.004)
+    landmarkKepalMiringZ[4] = (0.44, 0.58, -0.025)
+    assert hitungStatusJari(landmarkKepalMiringZ).menggenggam is True
+
+    # cubit nyata menghadap depan kamera tetap bukan kepalan
+    landmarkCubitMaju = _buatLandmarkTangan(telunjukLurus=False, jempolLurus=True)
+    landmarkCubitMaju[5] = (0.44, 0.58, 0.00)
+    landmarkCubitMaju[6] = (0.44, 0.56, -0.03)
+    landmarkCubitMaju[7] = (0.44, 0.58, -0.055)
+    landmarkCubitMaju[8] = (0.44, 0.60, -0.07)
+    landmarkCubitMaju[12] = (0.50, 0.59, -0.01)
+    landmarkCubitMaju[4] = (0.445, 0.60, -0.065)
+    assert hitungStatusJari(landmarkCubitMaju).menggenggam is False
+
+
