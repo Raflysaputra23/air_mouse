@@ -20,6 +20,9 @@ _TOLERANSI_PUNCAK_ROLLBACK = 0.06
 _BATAS_GESER_TELAPAK_FREEZE = 0.16
 _BATAS_GESER_TELAPAK_ROLLBACK = 0.20
 _RADIUS_MAKS_ROLLBACK_PX = 240.0
+_DURASI_TAHAN_PASCA_KLIK_MS = 110
+_AMBANG_BUKA_PASCA_KLIK = 0.65
+_COOLDOWN_SCROLL_PASCA_KLIK_KANAN_MS = 300
 
 
 class StatusGestur(Enum):
@@ -196,10 +199,10 @@ def _apakahTengahTerbukaUntukCubit(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
 ) -> bool:
-    # jari tengah harus terangkat keluar telapak agar kepalan tidak memicu klik kanan
+    # jari tengah tidak terlipat penuh ke dalam telapak agar kepalan tidak memicu klik kanan
     jarakUjung = _jarak2D(landmark[12], landmark[0], rasioAspek)
     jarakSendi = _jarak2D(landmark[10], landmark[0], rasioAspek)
-    return jarakUjung > (jarakSendi * 1.02)
+    return jarakUjung > (jarakSendi * 0.88)
 
 
 def _apakahTelapakTerbuka(statusJari: StatusJari) -> bool:
@@ -225,7 +228,7 @@ def _apakahPosturScroll(
         and not statusJari.manisLurus
         and not statusJari.kelingkingLurus
         and rasioCubitKiri > config.ambangCubitMasuk
-        and rasioCubitKanan > config.ambangKlikKananMasuk
+        and rasioCubitKanan > config.ambangKlikKananKeluar
     )
 
 
@@ -254,11 +257,52 @@ class MesinGestur:
         self._waktuMulaiFreezeMenutupMs: int | None = None
         self._pusatTelapakFreezeMenutup: tuple[float, float] | None = None
         self._rasioMinFreezeMenutup: float | None = None
+        self._offsetDrag: tuple[int, int] = (0, 0)
+        self._waktuMulaiTahanPascaKlikMs: int | None = None
+        self._pusatTelapakPascaKlik: tuple[float, float] | None = None
+        self._waktuSelesaiKlikKananMs: int | None = None
 
     def _resetFreezeMenutup(self) -> None:
         self._waktuMulaiFreezeMenutupMs = None
         self._pusatTelapakFreezeMenutup = None
         self._rasioMinFreezeMenutup = None
+
+    def _resetTahanPascaKlik(self) -> None:
+        self._waktuMulaiTahanPascaKlikMs = None
+        self._pusatTelapakPascaKlik = None
+
+    def _apakahSedangTahanPascaKlik(
+        self,
+        rasioCubitKiri: float,
+        pusatTelapak: tuple[float, float],
+        skalaTelapak: float,
+        rasioAspek: float,
+        waktuMs: int,
+    ) -> bool:
+        if self._waktuMulaiTahanPascaKlikMs is None:
+            return False
+        durasiTahan = max(0, waktuMs - self._waktuMulaiTahanPascaKlikMs)
+        batasGeser = skalaTelapak * _BATAS_GESER_TELAPAK_FREEZE
+        telapakBergeser = (
+            self._pusatTelapakPascaKlik is not None
+            and _jarak2DTitik(self._pusatTelapakPascaKlik, pusatTelapak, rasioAspek) > batasGeser
+        )
+        if (
+            durasiTahan >= _DURASI_TAHAN_PASCA_KLIK_MS
+            or rasioCubitKiri >= _AMBANG_BUKA_PASCA_KLIK
+            or telapakBergeser
+        ):
+            self._resetTahanPascaKlik()
+            return False
+        return True
+
+    def _melewatiCooldownScrollPascaKlikKanan(self, waktuMs: int) -> bool:
+        if self._waktuSelesaiKlikKananMs is None:
+            return True
+        if waktuMs < self._waktuSelesaiKlikKananMs:
+            self._waktuSelesaiKlikKananMs = None
+            return True
+        return (waktuMs - self._waktuSelesaiKlikKananMs) >= _COOLDOWN_SCROLL_PASCA_KLIK_KANAN_MS
 
     def _catatRiwayatGerak(
         self,
@@ -396,6 +440,9 @@ class MesinGestur:
         self._wajibLepasTelapakPause = False
         self._waktuMulaiKonfirmasiCubitKiriMs = None
         self._waktuMulaiKonfirmasiKlikKananMs = None
+        self._offsetDrag = (0, 0)
+        self._waktuSelesaiKlikKananMs = None
+        self._resetTahanPascaKlik()
         self._resetFreezeMenutup()
         self._riwayatGerak.clear()
         if resetRiwayatKlik:
@@ -489,6 +536,7 @@ class MesinGestur:
             self._waktuTogglePauseTerakhirMs = waktuMs
             self._waktuMulaiTelapakPauseMs = None
             self._wajibLepasTelapakPause = False
+            self._posisiKursorTerakhir = None
             return []
 
         daftarPerintah: list[PerintahAksi] = (
@@ -620,6 +668,7 @@ class MesinGestur:
                 self._anchorCubit = None
                 self._waktuMulaiCubitMs = None
                 self._waktuMulaiLepasDragMs = None
+                self._offsetDrag = (0, 0)
                 statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                 return self._buatHasil(statusBerikut, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
             if rasioCubitKiri >= self._config.ambangDragKeluar:
@@ -629,14 +678,19 @@ class MesinGestur:
                     self._anchorCubit = None
                     self._waktuMulaiCubitMs = None
                     self._waktuMulaiLepasDragMs = None
+                    self._offsetDrag = (0, 0)
                     statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                     return self._buatHasil(statusBerikut, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
                 return self._buatHasil(StatusGestur.DRAG, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             self._waktuMulaiLepasDragMs = None
             perintahDrag: list[PerintahAksi] = []
             if posisiLayar is not None:
-                self._posisiKursorTerakhir = posisiLayar
-                perintahDrag = [PindahKursor(posisiLayar[0], posisiLayar[1])]
+                posisiDrag = (
+                    max(0, posisiLayar[0] + self._offsetDrag[0]),
+                    max(0, posisiLayar[1] + self._offsetDrag[1]),
+                )
+                self._posisiKursorTerakhir = posisiDrag
+                perintahDrag = [PindahKursor(posisiDrag[0], posisiDrag[1])]
             return self._buatHasil(StatusGestur.DRAG, perintahDrag, rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         if self._statusSekarang == StatusGestur.CUBIT_KIRI_TAHAN:
@@ -659,6 +713,9 @@ class MesinGestur:
                 self._waktuMulaiCubitMs = None
                 self._riwayatGerak.clear()
                 self._resetFreezeMenutup()
+                # tahan kursor sesaat setelah klik agar tarikan balik jari tidak menggeser kursor
+                self._waktuMulaiTahanPascaKlikMs = waktuMs
+                self._pusatTelapakPascaKlik = pusatTelapak
                 statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                 return self._buatHasil(statusBerikut, [KlikKiri()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
@@ -666,12 +723,20 @@ class MesinGestur:
                 self._waktuMulaiCubitMs is not None
                 and (waktuMs - self._waktuMulaiCubitMs) >= self._config.durasiDragMs
             ):
+                if self._anchorCubit is not None and posisiLayar is not None:
+                    self._offsetDrag = (
+                        self._anchorCubit[0] - posisiLayar[0],
+                        self._anchorCubit[1] - posisiLayar[1],
+                    )
+                else:
+                    self._offsetDrag = (0, 0)
                 self._waktuKlikTerakhirMs = None
                 self._posisiKlikTerakhir = None
                 self._waktuMulaiBadgeDoubleClickMs = None
                 self._waktuMulaiLepasDragMs = None
                 self._riwayatGerak.clear()
                 self._resetFreezeMenutup()
+                self._resetTahanPascaKlik()
                 return self._buatHasil(StatusGestur.DRAG, [MulaiDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
             return self._buatHasil(StatusGestur.CUBIT_KIRI_TAHAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -681,7 +746,9 @@ class MesinGestur:
             self._wajibLepasTelapakPause = False
             self._riwayatGerak.clear()
             self._resetFreezeMenutup()
+            self._resetTahanPascaKlik()
             if rasioCubitKanan >= self._config.ambangKlikKananKeluar:
+                self._waktuSelesaiKlikKananMs = waktuMs
                 statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                 return self._buatHasil(statusBerikut, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             return self._buatHasil(StatusGestur.CUBIT_KANAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -707,6 +774,7 @@ class MesinGestur:
         )
         if cubitKiriTerpenuhi:
             self._waktuMulaiKonfirmasiKlikKananMs = None
+            self._resetTahanPascaKlik()
             konfirmasiCepat = self._waktuMulaiKonfirmasiCubitKiriMs is None and (
                 self._statusSekarang == StatusGestur.SIAP_CUBIT
                 or self._waktuMulaiFreezeMenutupMs is not None
@@ -776,13 +844,16 @@ class MesinGestur:
         self._waktuMulaiKonfirmasiCubitKiriMs = None
 
         # SCROLL dievaluasi sebelum SIAP_CUBIT agar jari tengah terangkat tidak membekukan kursor
-        if _apakahPosturScroll(statusJari, rasioCubitKiri, rasioCubitKanan, self._config):
+        if _apakahPosturScroll(
+            statusJari, rasioCubitKiri, rasioCubitKanan, self._config
+        ) and self._melewatiCooldownScrollPascaKlikKanan(waktuMs):
             self._anchorCubit = None
             self._waktuMulaiCubitMs = None
             self._waktuMulaiBadgeDoubleClickMs = None
             self._waktuMulaiKonfirmasiKlikKananMs = None
             self._riwayatGerak.clear()
             self._resetFreezeMenutup()
+            self._resetTahanPascaKlik()
             posisiScrollY = (landmark[8][1] + landmark[12][1]) / 2.0
             if self._anchorScrollY is None:
                 self._anchorScrollY = posisiScrollY
@@ -867,7 +938,7 @@ class MesinGestur:
 
         if (
             rasioCubitKanan <= self._config.ambangKlikKananMasuk
-            and rasioCubitKiri > max(self._config.ambangPreCubit, 0.45)
+            and rasioCubitKiri > self._config.ambangPreCubit
             and statusJari.telunjukLurus
             and not statusJari.manisLurus
             and not statusJari.kelingkingLurus
@@ -878,6 +949,7 @@ class MesinGestur:
             self._waktuMulaiBadgeDoubleClickMs = None
             self._riwayatGerak.clear()
             self._resetFreezeMenutup()
+            self._resetTahanPascaKlik()
             if self._waktuMulaiKonfirmasiKlikKananMs is None:
                 self._waktuMulaiKonfirmasiKlikKananMs = waktuMs
             if (waktuMs - self._waktuMulaiKonfirmasiKlikKananMs) >= self._config.durasiKonfirmasiKlikKananMs:
@@ -890,6 +962,14 @@ class MesinGestur:
         self._waktuMulaiCubitMs = None
         self._waktuMulaiLepasDragMs = None
         if _apakahPosturGerak(statusJari):
+            if self._apakahSedangTahanPascaKlik(
+                rasioCubitKiri,
+                pusatTelapak,
+                dataTangan.skalaTelapak,
+                rasioAspek,
+                waktuMs,
+            ):
+                return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             if self._apakahSedangMenutupCubit(
                 landmark,
                 rasioCubitKiri,
@@ -906,6 +986,7 @@ class MesinGestur:
                 perintahGerak = [PindahKursor(posisiLayar[0], posisiLayar[1])]
             return self._buatHasil(StatusGestur.GERAK, perintahGerak, rasioCubitKiri, rasioCubitKanan, waktuMs)
         self._resetFreezeMenutup()
+        self._resetTahanPascaKlik()
         return self._buatHasil(
             StatusGestur.DIAM,
             [],

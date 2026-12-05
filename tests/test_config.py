@@ -116,6 +116,7 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"lebarFrame": "640"},
         {"lebarFrame": True},
         {"invertScroll": "ya"},
+        {"pakaiSemuaMonitor": "ya"},
         [1, 2, 3],
     ]
     for indeks, isiJson in enumerate(kasusError):
@@ -123,3 +124,8 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         fileKasus.write_text(json.dumps(isiJson), encoding="utf-8")
         with pytest.raises(ValueError):
             muatConfig(fileKasus)
+
+    fileSemuaMonitor = tmp_path / "semua_monitor.json"
+    fileSemuaMonitor.write_text(json.dumps({"pakaiSemuaMonitor": True}), encoding="utf-8")
+    assert ConfigAplikasi().pakaiSemuaMonitor is False
+    assert muatConfig(fileSemuaMonitor).pakaiSemuaMonitor is True

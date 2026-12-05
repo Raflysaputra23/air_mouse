@@ -371,6 +371,24 @@ def test_gambar_overlay_kembalikan_ukuran_hud_valid():
     assert overlayProgresResume.shape == (270, 360, 3)
     assert not np.array_equal(overlayPauseDasar, overlayProgresResume)
 
+    # badge label panjang pada HUD sempit dan indikator UIPI terblokir harus merender tanpa error
+    hudSempit = TampilanHud(ConfigAplikasi(lebarHud=220, tinggiHud=180), 1920, 1080)
+    hasilScrollPanjang = HasilEvaluasi(
+        status=StatusGestur.SCROLL,
+        labelHud="SCROLL DOWN",
+        daftarPerintah=[],
+        rasioCubitKiri=0.70,
+        rasioCubitKanan=0.80,
+        anchorScrollY=0.50,
+        posisiScrollY=0.65,
+    )
+    overlayNormal = hudSempit.gambarOverlay(frameHitam, dataTangan, hasilScrollPanjang, 30.0)
+    hudSempit.aturInputTerblokir(True)
+    overlayTerblokir = hudSempit.gambarOverlay(frameHitam, dataTangan, hasilScrollPanjang, 30.0)
+    assert overlayNormal.shape == (180, 220, 3)
+    assert overlayTerblokir.shape == (180, 220, 3)
+    assert not np.array_equal(overlayNormal, overlayTerblokir)
+
 
 def test_tampilan_hud_lifecycle_sembunyi_dan_tombol_jendela(monkeypatch: pytest.MonkeyPatch):
     panggilan: list[tuple[str, tuple[object, ...]]] = []
@@ -616,3 +634,53 @@ def test_main_startup_error_dan_keyboard_interrupt(
     assert komponenInterrupt["hotkey"].jumlahBerhenti == 1
     assert komponenInterrupt["pelacak"].jumlahTutup == 1
     assert komponenInterrupt["hud"].jumlahTutup == 1
+
+
+def test_main_reset_filter_saat_keluar_scroll_dan_teruskan_status_uipi():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    dataTangan = _buatDataTanganContoh()
+
+    class _MouseUipi(_MousePalsu):
+        def __init__(self) -> None:
+            super().__init__()
+            self.inputTerblokir = True
+
+    class _HudUipi(_HudPalsu):
+        def __init__(self) -> None:
+            super().__init__([None, "quit"])
+            self.statusTerblokir: list[bool] = []
+
+        def aturInputTerblokir(self, terblokir: bool) -> None:
+            self.statusTerblokir.append(terblokir)
+
+    hudUipi = _HudUipi()
+    komponen = {
+        "mouse": _MouseUipi(),
+        "kamera": _KameraPalsu([(frame, 1), (frame, 2)]),
+        "pelacak": _PelacakPalsu([dataTangan, dataTangan]),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(
+            [
+                HasilEvaluasi(
+                    status=StatusGestur.SCROLL,
+                    labelHud="SCROLL",
+                    daftarPerintah=[],
+                    rasioCubitKiri=0.7,
+                    rasioCubitKanan=0.8,
+                ),
+                HasilEvaluasi(
+                    status=StatusGestur.GERAK,
+                    labelHud="GERAK",
+                    daftarPerintah=[PindahKursor(100, 100)],
+                    rasioCubitKiri=0.7,
+                    rasioCubitKanan=0.8,
+                ),
+            ]
+        ),
+        "hotkey": _HotkeyPalsu([[], []]),
+        "hud": hudUipi,
+    }
+
+    assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen) == 0
+    assert komponen["filterHalus"].jumlahReset == 2
+    assert hudUipi.statusTerblokir == [True, True]

@@ -42,6 +42,8 @@ _RASIO_KEPAL_TELUNJUK_MCP = 1.05
 _RASIO_KEPAL_JEMPOL_TENGAH = 0.32
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
+_FAKTOR_JARAK_SATU_TANGAN = 1.8
+_BONUS_SISI_TANGAN = 0.08
 
 
 def _validasiConfidence(namaField: str, nilai: float) -> float:
@@ -531,9 +533,26 @@ def hitungStatusJari(
         and math.isfinite(titikTengahMcp[0])
         and math.isfinite(titikTengahMcp[1])
     ):
-        skalaTelapak = _jarak2DAspek(titikTengahMcp, titikPergelangan, rasioAspek)
+        panjangTelapak = _jarak2DAspek(titikTengahMcp, titikPergelangan, rasioAspek)
     else:
-        skalaTelapak = 0.0
+        panjangTelapak = 0.0
+
+    titikTelunjukMcp = _ambilKoordinatTitik(titikLandmark[5])
+    titikKelingkingMcp = _ambilKoordinatTitik(titikLandmark[17])
+    if (
+        titikTelunjukMcp is not None
+        and titikKelingkingMcp is not None
+        and math.isfinite(titikTelunjukMcp[0])
+        and math.isfinite(titikTelunjukMcp[1])
+        and math.isfinite(titikKelingkingMcp[0])
+        and math.isfinite(titikKelingkingMcp[1])
+    ):
+        lebarTelapak = _jarak2DAspek(titikTelunjukMcp, titikKelingkingMcp, rasioAspek)
+    else:
+        lebarTelapak = 0.0
+
+    # gunakan ukuran terbesar antara panjang dan lebar telapak agar konsisten saat tangan miring
+    skalaTelapak = max(panjangTelapak, lebarTelapak)
 
     telunjukLurus = _apakahJariLurus(
         pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek
@@ -711,17 +730,24 @@ class PelacakTangan:
                 return None
             return self._kunciKeKandidat(daftarKandidat[0])
 
-        kandidatCocok: list[tuple[int, float, tuple[DataTangan, tuple[float, float], str | None]]] = []
+        batasJarak = (
+            self._jarakMaksKunciTangan * _FAKTOR_JARAK_SATU_TANGAN
+            if len(daftarKandidat) == 1
+            else self._jarakMaksKunciTangan
+        )
+        kandidatCocok: list[tuple[float, float, tuple[DataTangan, tuple[float, float], str | None]]] = []
         for kandidat in daftarKandidat:
             _, pusatTelapak, sisiTangan = kandidat
             jarak = _jarak2DAspek(pusatTelapak, self._pusatTanganTerkunci, rasioAspek)
-            if jarak <= self._jarakMaksKunciTangan:
-                prioritasSisi = (
-                    0
+            if jarak <= batasJarak:
+                # bonus kecil menjaga prioritas sisi tangan saat jarak seimbang tanpa kalahkan jarak nyata
+                bonusSisi = (
+                    _BONUS_SISI_TANGAN
                     if self._sisiTanganTerkunci is not None and sisiTangan == self._sisiTanganTerkunci
-                    else 1
+                    else 0.0
                 )
-                kandidatCocok.append((prioritasSisi, jarak, kandidat))
+                skor = jarak - bonusSisi
+                kandidatCocok.append((skor, jarak, kandidat))
 
         if kandidatCocok:
             kandidatCocok.sort(key=lambda item: (item[0], item[1]))

@@ -224,18 +224,18 @@ def test_drag_dan_drop_kebal_telapak_pause_serta_safety_release():
 
     hasilGeserDrag = mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (350, 260), 560)
     assert hasilGeserDrag.status == StatusGestur.DRAG
-    assert hasilGeserDrag.daftarPerintah == [PindahKursor(350, 260)]
+    assert hasilGeserDrag.daftarPerintah == [PindahKursor(345, 255)]
 
     # telapak terbuka lama saat DRAG tidak boleh memicu PAUSE
     mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TELAPAK_TERBUKA), (360, 260), 600)
     hasilTelapakSaatDrag = mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TELAPAK_TERBUKA), (380, 270), 2300)
     assert hasilTelapakSaatDrag.status == StatusGestur.DRAG
-    assert hasilTelapakSaatDrag.daftarPerintah == [PindahKursor(380, 270)]
+    assert hasilTelapakSaatDrag.daftarPerintah == [PindahKursor(375, 265)]
 
     # masih menyubit dengan sedikit kelonggaran (< 0.31) tetap DRAG dan memindahkan kursor
     hasilLonggar = mesin.evaluasi(buatDataTangan(0.29, 0.80, JARI_TUNJUK), (390, 275), 2350)
     assert hasilLonggar.status == StatusGestur.DRAG
-    assert hasilLonggar.daftarPerintah == [PindahKursor(390, 275)]
+    assert hasilLonggar.daftarPerintah == [PindahKursor(385, 270)]
 
     # jitter tipis 1 frame (0.34 selama 30 ms < 40 ms) lalu kembali menyubit tetap DRAG
     hasilJitter = mesin.evaluasi(buatDataTangan(0.34, 0.80, JARI_TUNJUK), (420, 290), 2400)
@@ -248,7 +248,7 @@ def test_drag_dan_drop_kebal_telapak_pause_serta_safety_release():
 
     hasilLanjutDrag = mesin.evaluasi(buatDataTangan(0.22, 0.80, JARI_TUNJUK), (430, 300), 2460)
     assert hasilLanjutDrag.status == StatusGestur.DRAG
-    assert hasilLanjutDrag.daftarPerintah == [PindahKursor(430, 300)]
+    assert hasilLanjutDrag.daftarPerintah == [PindahKursor(425, 295)]
 
     # buka cubitan sedang (0.34) dan bertahan >= 40 ms -> drop (LepasDrag)
     hasilTungguDrop = mesin.evaluasi(buatDataTangan(0.34, 0.80, JARI_TUNJUK), (440, 310), 2500)
@@ -1010,3 +1010,93 @@ def test_menggenggam_selalu_diam_meski_jempol_dekat_telunjuk_dan_tidak_rusak_cub
     hasilKlik = mesinIntegrasi.evaluasi(dataBuka, (500, 500), 380)
     assert hasilKlik.status == StatusGestur.GERAK
     assert hasilKlik.daftarPerintah == [KlikKiri()]
+
+
+def test_tahan_pasca_klik_kiri_dan_kompensasi_offset_drag():
+    mesin = MesinGestur(ConfigAplikasi())
+    mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (300, 300), 50)
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (300, 300), 80)
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (300, 315), 110)
+
+    hasilKlik = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (300, 330), 140)
+    assert hasilKlik.daftarPerintah == [KlikKiri()]
+
+    # dalam 110 ms pasca klik dan rasio belum terbuka penuh (< 0.65), kursor tidak boleh meloncat
+    hasilTahan = mesin.evaluasi(buatDataTangan(0.45, 0.80, JARI_TUNJUK), (300, 345), 190)
+    assert hasilTahan.status == StatusGestur.GERAK
+    assert hasilTahan.daftarPerintah == []
+
+    # setelah >= 110 ms atau terbuka lebar, kursor kembali bergerak normal
+    hasilBebas = mesin.evaluasi(buatDataTangan(0.75, 0.80, JARI_TUNJUK), (310, 350), 260)
+    assert hasilBebas.status == StatusGestur.GERAK
+    assert hasilBebas.daftarPerintah == [PindahKursor(310, 350)]
+
+    # masuk DRAG dari posisi tangan yang sudah turun 25 px tidak boleh memicu loncatan awal
+    mesinDrag = MesinGestur(ConfigAplikasi())
+    mesinDrag.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (10, 200), 50)
+    mesinDrag.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (10, 200), 80)
+    mesinDrag.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (10, 200), 110)
+    hasilMulai = mesinDrag.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (20, 225), 480)
+    assert hasilMulai.daftarPerintah == [MulaiDrag()]
+
+    hasilGeser = mesinDrag.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (25, 235), 510)
+    assert hasilGeser.daftarPerintah == [PindahKursor(15, 210)]
+
+    # clamping >= 0 saat kompensasi offset ke arah negatif
+    hasilClamp = mesinDrag.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (5, 240), 540)
+    assert hasilClamp.daftarPerintah == [PindahKursor(0, 215)]
+
+    mesinDrag.evaluasi(buatDataTangan(0.60, 0.80, JARI_TUNJUK), (5, 240), 570)
+    hasilSetelahDrop = mesinDrag.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (150, 240), 700)
+    assert hasilSetelahDrop.daftarPerintah == [PindahKursor(150, 240)]
+
+
+def test_klik_kanan_leluasa_dan_cooldown_scroll_pasca_klik_kanan():
+    mesin = MesinGestur(ConfigAplikasi())
+
+    # cubit jari tengah meski rasioCubitKiri turun ke 0.34 (> 0.29) tetap masuk klik kanan
+    assert (
+        mesin.evaluasi(
+            buatDataTangan(0.34, 0.18, JARI_SCROLL, tengahTerbukaUntukCubit=True),
+            (400, 400),
+            100,
+        ).status
+        == StatusGestur.DIAM
+    )
+    hasilKlikKanan = mesin.evaluasi(
+        buatDataTangan(0.34, 0.18, JARI_SCROLL, tengahTerbukaUntukCubit=True),
+        (400, 400),
+        170,
+    )
+    assert hasilKlikKanan.status == StatusGestur.CUBIT_KANAN
+    assert hasilKlikKanan.daftarPerintah == [KlikKanan()]
+
+    # saat melepas ke zona transisi (0.28 <= 0.32), tidak boleh langsung tersambar SCROLL
+    hasilTransisi = mesin.evaluasi(
+        buatDataTangan(0.80, 0.28, JARI_SCROLL, tengahTerbukaUntukCubit=True),
+        (400, 400),
+        200,
+    )
+    assert hasilTransisi.status == StatusGestur.CUBIT_KANAN
+
+    # keluar penuh di 230 ms -> cooldown scroll 300 ms aktif sampai 530 ms
+    hasilKeluar = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL), (400, 400), 230)
+    assert hasilKeluar.status == StatusGestur.DIAM
+
+    hasilDalamCooldown = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL), (400, 400), 400)
+    assert hasilDalamCooldown.status == StatusGestur.DIAM
+
+    hasilLewatCooldown = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_SCROLL), (400, 400), 535)
+    assert hasilLewatCooldown.status == StatusGestur.SCROLL
+
+
+def test_toggle_pause_manual_reset_posisi_kursor_terakhir():
+    mesin = MesinGestur(ConfigAplikasi())
+    mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (100, 100), 50)
+    mesin.togglePauseManual(100)
+    assert mesin.togglePauseManual(150) == []
+
+    # setelah resume manual, cubitan baru di (700, 500) tidak boleh menarik balik ke (100, 100)
+    hasilSiap = mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (700, 500), 200)
+    assert hasilSiap.status == StatusGestur.SIAP_CUBIT
+    assert hasilSiap.daftarPerintah == []

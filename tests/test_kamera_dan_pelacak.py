@@ -641,3 +641,47 @@ def test_kunci_tangan_pertama_abaikan_tangan_kedua_sampai_tangan_pertama_keluar(
     assert hasilLepas.statusJari.telunjukLurus is False
 
 
+def test_kunci_satu_tangan_sweep_cepat_flicker_sisi_dan_skala_telapak_miring(tmp_path: Path):
+    # satu tangan menggeser cepat tetap terkunci
+    tanganAwal = _buatLandmarkGeser(-0.20, telunjukLurus=True)
+    tanganGeserCepat = _buatLandmarkGeser(0.18, telunjukLurus=True)  # deltaX=0.38 -> aspek 4:3 = 0.507
+    sisiKiri = [SimpleNamespace(category_name="Left")]
+    sisiKanan = [SimpleNamespace(category_name="Right")]
+
+    # tangan terkunci terdekat tetap diprioritaskan meski label sisi berkedip
+    tanganDekatFlicker = _buatLandmarkGeser(-0.17, telunjukLurus=True)
+    tanganJauhLabelSama = _buatLandmarkGeser(0.05, telunjukLurus=False)  # deltaX=0.25 -> aspek 4:3 = 0.333 <= 0.35
+
+    fakeDetector = _FakeDetector()
+    fakeDetector.hasilAntrean = [
+        ([tanganAwal], [sisiKiri]),
+        ([tanganDekatFlicker, tanganJauhLabelSama], [sisiKanan, sisiKiri]),
+        ([tanganGeserCepat], [sisiKiri]),
+    ]
+    pelacak = PelacakTangan(
+        pathModel=tmp_path / "model.task",
+        detector=fakeDetector,
+        batasFrameLepasKunci=5,
+        jarakMaksKunciTangan=0.35,
+    )
+    frame640x480 = np.zeros((480, 640, 3), dtype=np.uint8)
+
+    assert pelacak.prosesFrame(frame640x480, 10) is not None
+    hasilFlicker = pelacak.prosesFrame(frame640x480, 20)
+    assert hasilFlicker is not None
+    assert hasilFlicker.statusJari.telunjukLurus is True
+
+    hasilSweepCepat = pelacak.prosesFrame(frame640x480, 30)
+    assert hasilSweepCepat is not None
+    assert hasilSweepCepat.titikLandmark[0][0] == pytest.approx(0.68, abs=1e-4)
+
+    # saat telapak miring ke depan, lebar telapak menjaga skala konsisten
+    landmarkMiring = _buatLandmarkTangan(jempolLurus=False)
+    landmarkMiring[0] = (0.50, 0.60, 0.0)
+    landmarkMiring[9] = (0.50, 0.56, 0.0)  # panjangTelapak hanya 0.04, sedangkan lebar(5,17) = 0.18
+    landmarkMiring[3] = (0.43, 0.58, 0.0)
+    landmarkMiring[4] = (0.46, 0.58, 0.0)
+    statusMiring = hitungStatusJari(landmarkMiring)
+    assert statusMiring.jempolLurus is False
+
+

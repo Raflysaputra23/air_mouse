@@ -48,7 +48,7 @@ def _ambilKomponen(sumber: Any, nama: str) -> Any:
 
 
 def _buatKomponenBawaan(config: ConfigAplikasi) -> dict[str, Any]:
-    mouse = KontrolMouseWin32()
+    mouse = KontrolMouseWin32(pakaiSemuaMonitor=config.pakaiSemuaMonitor)
     pathModel = pastikanModelTersedia(Path(config.pathModel))
     pelacak = PelacakTangan(
         pathModel,
@@ -177,11 +177,15 @@ def _jalankanLoopUtama(
                 mouse.lebarLayar,
                 mouse.tinggiLayar,
             )
-            # reset filter saat tangan baru masuk atau keluar dari pause/diam agar kursor tidak melompat
+            # reset filter saat tangan masuk atau keluar dari gestur non-kursor agar tidak melompat
             if statusSebelumnya in (
                 StatusGestur.TIDAK_ADA_TANGAN,
                 StatusGestur.PAUSE,
                 StatusGestur.DIAM,
+                StatusGestur.SCROLL,
+                StatusGestur.SIAP_CUBIT,
+                StatusGestur.CUBIT_KIRI_TAHAN,
+                StatusGestur.CUBIT_KANAN,
             ):
                 filterHalus.reset()
             xHalus, yHalus = filterHalus.saring(xMentah, yMentah, waktuMs / 1000.0)
@@ -190,6 +194,8 @@ def _jalankanLoopUtama(
         hasil = mesin.evaluasi(dataTangan, posisiLayar, waktuMs)
         statusSebelumnya = hasil.status
         mouse.eksekusiPerintah(hasil.daftarPerintah)
+        if hasattr(hud, "aturInputTerblokir"):
+            hud.aturInputTerblokir(getattr(mouse, "inputTerblokir", False))
 
         aksiHud = hud.tampilkan(frame, dataTangan, hasil, fpsHalus)
         if aksiHud == "hide":

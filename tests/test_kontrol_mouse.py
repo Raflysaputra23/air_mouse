@@ -175,3 +175,54 @@ def test_kontrol_mouse_tidak_memakai_pyautogui():
         elif isinstance(node, ast.ImportFrom) and node.module:
             daftarImpor.add(node.module.split(".")[0])
     assert "pyautogui" not in daftarImpor
+
+
+def test_uipi_terblokir_dan_mode_virtual_desktop(monkeypatch: pytest.MonkeyPatch):
+    hasilSendInput = [0, 1]
+
+    class _FungsiVirtualMock:
+        def __init__(self, impl) -> None:
+            self._impl = impl
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args):
+            return self._impl(*args)
+
+    class _User32VirtualMock:
+        def __init__(self) -> None:
+            self.SetProcessDpiAwarenessContext = _FungsiVirtualMock(lambda _ctx: 1)
+            self.SetProcessDPIAware = _FungsiVirtualMock(lambda: 1)
+            self.GetSystemMetrics = _FungsiVirtualMock(self._metrics)
+            self.SendInput = _FungsiVirtualMock(self._sendInput)
+
+        def _metrics(self, idx: int) -> int:
+            if idx == 78:
+                return 3840
+            if idx == 79:
+                return 1080
+            return 1920 if idx == 0 else 1080
+
+        def _sendInput(self, _count, _ptrInput, _ukuran) -> int:
+            return hasilSendInput.pop(0) if hasilSendInput else 1
+
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *args, **kwargs: _User32VirtualMock())
+    kontrol = KontrolMouseWin32(pakaiSemuaMonitor=True)
+    assert kontrol.lebarLayar == 3840
+    assert kontrol.tinggiLayar == 1080
+    assert kontrol.inputTerblokir is False
+
+    kontrol.eksekusiPerintah([PindahKursor(100, 100)])
+    assert kontrol.inputTerblokir is True
+
+    kontrol.eksekusiPerintah([PindahKursor(200, 200)])
+    assert kontrol.inputTerblokir is False
+
+    daftarFlag: list[int] = []
+    kontrolFlag = KontrolMouseWin32(
+        kirimEventFn=lambda flags, _dx, _dy, _data: daftarFlag.append(flags),
+        ambilUkuranLayarFn=lambda: (3840, 1080),
+        pakaiSemuaMonitor=True,
+    )
+    kontrolFlag.eksekusiPerintah([PindahKursor(1920, 540)])
+    assert daftarFlag == [MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | 0x4000]

@@ -72,6 +72,7 @@ class ConfigAplikasi:
     sensitivitasScroll: float = 1800.0
     rentangScrollPenuh: float = 0.16
     invertScroll: bool = False
+    pakaiSemuaMonitor: bool = False
     lebarHud: int = 360
     tinggiHud: int = 270
     tampilHudAwal: bool = True
@@ -119,7 +120,12 @@ class ConfigAplikasi:
         for namaField in fieldFloat:
             _validasiAngka(namaField, getattr(self, namaField))
 
-        for namaField in ("mirrorHorizontal", "invertScroll", "tampilHudAwal"):
+        for namaField in (
+            "mirrorHorizontal",
+            "invertScroll",
+            "pakaiSemuaMonitor",
+            "tampilHudAwal",
+        ):
             if not isinstance(getattr(self, namaField), bool):
                 raise ValueError(f"{namaField} harus berupa boolean")
 

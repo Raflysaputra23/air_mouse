@@ -101,6 +101,7 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   "sensitivitasScroll": 1800.0,
   "rentangScrollPenuh": 0.16,
   "invertScroll": false,
+  "pakaiSemuaMonitor": false,
   "lebarHud": 360,
   "tinggiHud": 270,
   "tampilHudAwal": true

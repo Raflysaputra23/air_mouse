@@ -19,10 +19,13 @@ MOUSEEVENTF_LEFTUP = 0x0004
 MOUSEEVENTF_RIGHTDOWN = 0x0008
 MOUSEEVENTF_RIGHTUP = 0x0010
 MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_VIRTUALDESK = 0x4000
 MOUSEEVENTF_ABSOLUTE = 0x8000
 
 _SM_CXSCREEN = 0
 _SM_CYSCREEN = 1
+_SM_CXVIRTUALSCREEN = 78
+_SM_CYVIRTUALSCREEN = 79
 _DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 
 
@@ -140,8 +143,11 @@ class KontrolMouseWin32:
         self,
         kirimEventFn: Callable[[int, int, int, int], None] | None = None,
         ambilUkuranLayarFn: Callable[[], tuple[int, int]] | None = None,
+        pakaiSemuaMonitor: bool = False,
     ) -> None:
         self._user32: Any = None
+        self._pakaiSemuaMonitor = bool(pakaiSemuaMonitor)
+        self._inputTerblokir = False
         if kirimEventFn is None:
             self._user32 = _konfigurasiUser32()
             _aktifkanDpiAwareness(self._user32)
@@ -154,8 +160,15 @@ class KontrolMouseWin32:
         else:
             if self._user32 is None:
                 self._user32 = _konfigurasiUser32()
-            lebar = int(self._user32.GetSystemMetrics(_SM_CXSCREEN))
-            tinggi = int(self._user32.GetSystemMetrics(_SM_CYSCREEN))
+            if self._pakaiSemuaMonitor:
+                lebar = int(self._user32.GetSystemMetrics(_SM_CXVIRTUALSCREEN))
+                tinggi = int(self._user32.GetSystemMetrics(_SM_CYVIRTUALSCREEN))
+                if lebar <= 0 or tinggi <= 0:
+                    lebar = int(self._user32.GetSystemMetrics(_SM_CXSCREEN))
+                    tinggi = int(self._user32.GetSystemMetrics(_SM_CYSCREEN))
+            else:
+                lebar = int(self._user32.GetSystemMetrics(_SM_CXSCREEN))
+                tinggi = int(self._user32.GetSystemMetrics(_SM_CYSCREEN))
 
         if (
             isinstance(lebar, bool)
@@ -183,6 +196,10 @@ class KontrolMouseWin32:
     def sedangDrag(self) -> bool:
         return self._sedangDrag
 
+    @property
+    def inputTerblokir(self) -> bool:
+        return self._inputTerblokir
+
     def _kirimEventWin32(self, flags: int, dx: int, dy: int, mouseData: int) -> None:
         assert self._user32 is not None
         eventInput = INPUT(
@@ -196,7 +213,10 @@ class KontrolMouseWin32:
                 dwExtraInfo=0,
             ),
         )
-        self._user32.SendInput(1, ctypes.pointer(eventInput), ctypes.sizeof(INPUT))
+        terkirim = int(
+            self._user32.SendInput(1, ctypes.pointer(eventInput), ctypes.sizeof(INPUT))
+        )
+        self._inputTerblokir = terkirim == 0
 
     def eksekusiPerintah(self, daftarPerintah: list[PerintahAksi]) -> None:
         for perintah in daftarPerintah:
@@ -207,8 +227,11 @@ class KontrolMouseWin32:
                     self._lebarLayar,
                     self._tinggiLayar,
                 )
+                flagPindah = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE
+                if self._pakaiSemuaMonitor:
+                    flagPindah |= MOUSEEVENTF_VIRTUALDESK
                 self._kirimEventFn(
-                    MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE,
+                    flagPindah,
                     absX,
                     absY,
                     0,

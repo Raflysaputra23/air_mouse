@@ -98,6 +98,10 @@ class TampilanHud:
         self._namaJendela = _NAMA_JENDELA
         self._sedangTampil = bool(config.tampilHudAwal)
         self._jendelaTerbuka = False
+        self._inputTerblokir = False
+
+    def aturInputTerblokir(self, terblokir: bool) -> None:
+        self._inputTerblokir = bool(terblokir)
 
     @property
     def sedangTampil(self) -> bool:
@@ -190,34 +194,44 @@ class TampilanHud:
         fps: float,
         lebarHud: int,
         tinggiHud: int,
+        inputTerblokir: bool = False,
     ) -> None:
         _timpaBarSemiTransparan(kanvas, 0, _TINGGI_BAR_ATAS)
         _timpaBarSemiTransparan(kanvas, tinggiHud - _TINGGI_BAR_BAWAH, tinggiHud)
 
         font = cv2.FONT_HERSHEY_SIMPLEX
+        fpsAman = fps if math.isfinite(fps) and fps >= 0.0 else 0.0
+        teksFps = f"{fpsAman:.0f} FPS"
+        (lebarFps, tinggiFps), _ = cv2.getTextSize(teksFps, font, 0.48, 1)
+
         label = hasil.labelHud
         warnaBadge = (
             _WARNA_BADGE_DOUBLE_CLICK
             if label == "DBL-CLICK"
             else _WARNA_BADGE_STATUS.get(hasil.status, (55, 55, 60))
         )
-        (lebarTeksBadge, tinggiTeksBadge), _ = cv2.getTextSize(label, font, 0.45, 1)
-        kananBadge = max(24, min(lebarHud - 76, 8 + lebarTeksBadge + 14))
+        batasKananBadge = max(32, lebarHud - lebarFps - 20)
+        skalaBadge = 0.32
+        lebarTeksBadge = 0
+        tinggiTeksBadge = 0
+        for kandidatSkala in (0.45, 0.40, 0.35, 0.32):
+            (lebarTeksBadge, tinggiTeksBadge), _ = cv2.getTextSize(label, font, kandidatSkala, 1)
+            skalaBadge = kandidatSkala
+            if (8 + lebarTeksBadge + 14) <= batasKananBadge:
+                break
+        kananBadge = max(24, min(batasKananBadge, 8 + lebarTeksBadge + 14))
         cv2.rectangle(kanvas, (8, 5), (kananBadge, 27), warnaBadge, -1)
         cv2.putText(
             kanvas,
             label,
             (15, 5 + (22 + tinggiTeksBadge) // 2),
             font,
-            0.45,
+            skalaBadge,
             (255, 255, 255),
             1,
             cv2.LINE_AA,
         )
 
-        fpsAman = fps if math.isfinite(fps) and fps >= 0.0 else 0.0
-        teksFps = f"{fpsAman:.0f} FPS"
-        (lebarFps, tinggiFps), _ = cv2.getTextSize(teksFps, font, 0.48, 1)
         cv2.putText(
             kanvas,
             teksFps,
@@ -241,9 +255,20 @@ class TampilanHud:
                 -1,
             )
 
-        teksLegenda = "[F8] Pause  [F9] Hide  [F10] Quit"
-        skalaLegenda = 0.41
-        (lebarLegenda, tinggiLegenda), _ = cv2.getTextSize(teksLegenda, font, skalaLegenda, 1)
+        if inputTerblokir:
+            teksLegenda = "Jendela Admin memblokir input (UIPI)"
+            warnaLegenda = (0, 220, 255)
+        else:
+            teksLegenda = "[F8] Pause  [F9] Hide  [F10] Quit"
+            warnaLegenda = _WARNA_TEKS_TERANG
+        skalaLegenda = 0.32
+        lebarLegenda = 0
+        tinggiLegenda = 0
+        for kandidatSkala in (0.41, 0.36, 0.32):
+            (lebarLegenda, tinggiLegenda), _ = cv2.getTextSize(teksLegenda, font, kandidatSkala, 1)
+            skalaLegenda = kandidatSkala
+            if lebarLegenda <= (lebarHud - 16):
+                break
         xLegenda = max(8, (lebarHud - lebarLegenda) // 2)
         yLegenda = tinggiHud - _TINGGI_BAR_BAWAH + (_TINGGI_BAR_BAWAH + tinggiLegenda) // 2
         cv2.putText(
@@ -252,7 +277,7 @@ class TampilanHud:
             (xLegenda, yLegenda),
             font,
             skalaLegenda,
-            _WARNA_TEKS_TERANG,
+            warnaLegenda,
             1,
             cv2.LINE_AA,
         )
@@ -263,17 +288,26 @@ class TampilanHud:
         dataTangan: DataTangan | None,
         hasil: HasilEvaluasi,
         fps: float,
+        inputTerblokir: bool | None = None,
     ) -> np.ndarray:
         lebarHud = self._config.lebarHud
         tinggiHud = self._config.tinggiHud
-        kanvas = cv2.resize(frameBgr, (lebarHud, tinggiHud), interpolation=cv2.INTER_AREA).copy()
+        kanvas = cv2.resize(frameBgr, (lebarHud, tinggiHud), interpolation=cv2.INTER_AREA)
+        statusTerblokir = self._inputTerblokir if inputTerblokir is None else bool(inputTerblokir)
 
         self._gambarActiveZone(kanvas, lebarHud, tinggiHud)
         if dataTangan is not None and len(dataTangan.titikLandmark) >= 21:
             self._gambarKerangkaTangan(kanvas, dataTangan, hasil.status, lebarHud, tinggiHud)
         if hasil.status == StatusGestur.SCROLL:
             self._gambarIndikatorScroll(kanvas, hasil, lebarHud, tinggiHud)
-        self._gambarBarAtasDanBawah(kanvas, hasil, fps, lebarHud, tinggiHud)
+        self._gambarBarAtasDanBawah(
+            kanvas,
+            hasil,
+            fps,
+            lebarHud,
+            tinggiHud,
+            inputTerblokir=statusTerblokir,
+        )
         return kanvas
 
     def _bukaJendelaJikaPerlu(self) -> None:
