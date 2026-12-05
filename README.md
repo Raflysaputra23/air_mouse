@@ -34,6 +34,13 @@ uv run air-mouse --tanpa-hud
 - `--kamera <indeks>`: menimpa `indexKamera` pada konfigurasi (berguna jika laptop memiliki lebih dari satu kamera).
 - `--tanpa-hud`: memulai aplikasi tanpa menampilkan jendela preview HUD di awal (tetap bisa dimunculkan lagi dengan `F9`).
 
+### Shortcut Toggle 1-Klik & `Ctrl+Alt+M` (Tanpa Terminal)
+
+Aplikasi dapat dipasang sebagai shortcut Windows `Air Mouse.lnk` (di Desktop, Start Menu, dan folder proyek) yang berjalan tanpa jendela konsol memakai `pythonw.exe` langsung dalam mode mini status:
+
+- **Nyalakan / Matikan:** klik shortcut `Air Mouse` (atau pin ke **Taskbar** Windows untuk akses 1-klik) maupun tekan **`Ctrl+Alt+M`**. Klik/tekan lagi atau tekan `F10` untuk mematikan dengan aman.
+- **Pasang ulang shortcut:** jalankan `uv run air-mouse-shortcut` (tambahkan `--tanpa-desktop` / `--tanpa-start-menu` / `--hotkey CTRL+ALT+M` bila perlu).
+
 ## Daftar Gestur
 
 | Gestur | Posisi Tangan | Aksi Mouse |

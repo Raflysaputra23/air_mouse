@@ -14,6 +14,7 @@ from air_mouse.kinerja_win32 import PengaturKinerjaWin32
 from air_mouse.kontrol_mouse import KontrolMouseWin32
 from air_mouse.mesin_gestur import MesinGestur, StatusGestur
 from air_mouse.pelacak_tangan import PelacakTangan, pastikanModelTersedia
+from air_mouse.pengendali_instance import PengendaliInstance
 from air_mouse.tampilan_hud import TampilanHud
 
 
@@ -118,6 +119,7 @@ def _jalankanLoopUtama(
     mesin: Any,
     hotkey: Any,
     hud: Any,
+    pengendaliInstance: Any | None = None,
 ) -> None:
     nomorFrameTerakhir = 0
     statusSebelumnya = StatusGestur.TIDAK_ADA_TANGAN
@@ -125,6 +127,8 @@ def _jalankanLoopUtama(
     waktuFrameSebelumnya: float | None = None
 
     while True:
+        if pengendaliInstance is not None and pengendaliInstance.dimintaBerhenti():
+            break
         waktuMs = time.monotonic_ns() // 1_000_000
         keluarDiminta = False
         for aksi in hotkey.ambilSemuaEvent():
@@ -213,6 +217,7 @@ def jalankanAplikasi(
     argv: list[str] | None = None,
     *,
     pabrikKomponen: Callable[[ConfigAplikasi], Any] | None = None,
+    pengendaliInstance: Any | None = None,
 ) -> int:
     args = parseArgumenCli(argv)
 
@@ -224,8 +229,21 @@ def jalankanAplikasi(
     hotkey = None
     hud = None
     pengaturKinerja: PengaturKinerjaWin32 | None = None
+    pengendaliAktif: Any | None = pengendaliInstance
+    milikSendiri = False
 
     try:
+        if pengendaliAktif is None and pabrikKomponen is None:
+            pengendaliInternal = PengendaliInstance()
+            if not pengendaliInternal.cobaKunci():
+                print(
+                    "Air Mouse sudah berjalan. Gunakan shortcut (Ctrl+Alt+M) atau F10 untuk mematikannya.",
+                    file=sys.stderr,
+                )
+                return 1
+            pengendaliAktif = pengendaliInternal
+            milikSendiri = True
+
         try:
             pathConfig = args.config if args.config is not None else Path("config.json")
             config = muatConfig(pathConfig)
@@ -258,6 +276,9 @@ def jalankanAplikasi(
         except KeyboardInterrupt:
             return 0
 
+        if pengendaliAktif is not None and pengendaliAktif.dimintaBerhenti():
+            return 0
+
         try:
             _jalankanLoopUtama(
                 config=config,
@@ -268,6 +289,7 @@ def jalankanAplikasi(
                 mesin=mesin,
                 hotkey=hotkey,
                 hud=hud,
+                pengendaliInstance=pengendaliAktif,
             )
         except ErrorKamera as err:
             print(f"Air Mouse terhenti: {err}", file=sys.stderr)
@@ -278,6 +300,8 @@ def jalankanAplikasi(
         if pengaturKinerja is not None:
             _jalankanAksiAman(pengaturKinerja.pulihkan)
         _tutupSemuaKomponen(mouse, kamera, hotkey, pelacak, hud)
+        if milikSendiri and pengendaliAktif is not None:
+            _jalankanAksiAman(pengendaliAktif.lepaskan)
 
     return 0
 

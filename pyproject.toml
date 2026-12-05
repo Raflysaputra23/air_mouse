@@ -15,6 +15,8 @@ dev = [
 
 [project.scripts]
 air-mouse = "air_mouse.main:jalankanAplikasi"
+air-mouse-toggle = "air_mouse.peluncur:jalankanToggle"
+air-mouse-shortcut = "air_mouse.buat_shortcut:main"
 
 [build-system]
 requires = ["hatchling"]

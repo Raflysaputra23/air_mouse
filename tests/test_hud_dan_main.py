@@ -748,3 +748,48 @@ def test_main_loop_memakai_tunggu_frame_baru_bila_tersedia():
 
     assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen) == 0
     assert kameraCond.daftarTunggu == [0, 1]
+
+
+def test_main_berhenti_rapi_saat_diminta_berhenti_oleh_toggle():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    dataTangan = _buatDataTanganContoh()
+
+    class _PengendaliBerhenti:
+        def __init__(self) -> None:
+            self._jumlahCek = 0
+
+        def dimintaBerhenti(self) -> bool:
+            self._jumlahCek += 1
+            # berhenti tepat setelah frame pertama selesai diproses dan drag aktif
+            return self._jumlahCek >= 3
+
+    komponen = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu([(frame, 1)]),
+        "pelacak": _PelacakPalsu([dataTangan]),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(
+            [
+                HasilEvaluasi(
+                    status=StatusGestur.DRAG,
+                    labelHud="DRAG",
+                    daftarPerintah=[MulaiDrag()],
+                    rasioCubitKiri=0.1,
+                    rasioCubitKanan=0.8,
+                )
+            ]
+        ),
+        "hotkey": _HotkeyPalsu([[]]),
+        "hud": _HudPalsu([None, None]),
+    }
+
+    kode = jalankanAplikasi(
+        ["--tanpa-hud"],
+        pabrikKomponen=lambda cfg: komponen,
+        pengendaliInstance=_PengendaliBerhenti(),
+    )
+    assert kode == 0
+    assert komponen["mouse"].sedangDrag is False
+    assert komponen["mouse"].jumlahLepasSemua == 1
+    assert komponen["kamera"].jumlahBerhenti == 1
+    assert komponen["hud"].jumlahTutup == 1
