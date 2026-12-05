@@ -176,8 +176,12 @@ def _jalankanLoopUtama(
                 mouse.lebarLayar,
                 mouse.tinggiLayar,
             )
-            # reset filter saat tangan baru masuk atau keluar dari pause agar kursor tidak melompat
-            if statusSebelumnya in (StatusGestur.TIDAK_ADA_TANGAN, StatusGestur.PAUSE):
+            # reset filter saat tangan baru masuk atau keluar dari pause/diam agar kursor tidak melompat
+            if statusSebelumnya in (
+                StatusGestur.TIDAK_ADA_TANGAN,
+                StatusGestur.PAUSE,
+                StatusGestur.DIAM,
+            ):
                 filterHalus.reset()
             xHalus, yHalus = filterHalus.saring(xMentah, yMentah, waktuMs / 1000.0)
             posisiLayar = (int(round(xHalus)), int(round(yHalus)))

@@ -41,6 +41,7 @@ _KONEKSI_TANGAN: tuple[tuple[int, int], ...] = (
 _WARNA_BADGE_STATUS: dict[StatusGestur, tuple[int, int, int]] = {
     StatusGestur.TIDAK_ADA_TANGAN: (55, 55, 60),
     StatusGestur.PAUSE: (45, 40, 145),
+    StatusGestur.DIAM: (75, 78, 86),
     StatusGestur.GERAK: (85, 115, 20),
     StatusGestur.SIAP_CUBIT: (15, 95, 155),
     StatusGestur.CUBIT_KIRI_TAHAN: (45, 125, 25),

@@ -18,7 +18,9 @@ URL_MODEL_RESMI: str = (
     "hand_landmarker/float16/1/hand_landmarker.task"
 )
 
-_RASIO_JARI_LURUS = 1.12
+_RASIO_JARI_LURUS = 1.18
+_RASIO_TIP_TERHADAP_DIP = 1.02
+_COS_MIN_LURUS_PIP = 0.65
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 
@@ -64,27 +66,51 @@ def _jarak2DAspek(
 
 def _apakahJariLurus(
     pergelangan: Any,
+    sendiMcp: Any,
     sendiPip: Any,
+    sendiDip: Any,
     ujungJari: Any,
     rasioAspek: float = 1.0,
 ) -> bool:
     titikPergelangan = _ambilKoordinatTitik(pergelangan)
+    titikMcp = _ambilKoordinatTitik(sendiMcp)
     titikPip = _ambilKoordinatTitik(sendiPip)
+    titikDip = _ambilKoordinatTitik(sendiDip)
     titikTip = _ambilKoordinatTitik(ujungJari)
-    if titikPergelangan is None or titikPip is None or titikTip is None:
+    if (
+        titikPergelangan is None
+        or titikMcp is None
+        or titikPip is None
+        or titikDip is None
+        or titikTip is None
+    ):
         return False
 
-    for titik in (titikPergelangan, titikPip, titikTip):
+    for titik in (titikPergelangan, titikMcp, titikPip, titikDip, titikTip):
         if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
 
     jarakPip = _jarak2DAspek(titikPip, titikPergelangan, rasioAspek)
+    jarakDip = _jarak2DAspek(titikDip, titikPergelangan, rasioAspek)
     jarakTip = _jarak2DAspek(titikTip, titikPergelangan, rasioAspek)
-    if not (math.isfinite(jarakPip) and math.isfinite(jarakTip)):
+    if not (math.isfinite(jarakPip) and math.isfinite(jarakDip) and math.isfinite(jarakTip)):
         return False
-    if jarakPip <= _BATAS_JARAK_PIP_MIN:
+    if jarakPip <= _BATAS_JARAK_PIP_MIN or jarakDip <= _BATAS_JARAK_PIP_MIN:
         return False
-    return jarakTip > (jarakPip * _RASIO_JARI_LURUS)
+    if jarakTip <= (jarakPip * _RASIO_JARI_LURUS) or jarakTip <= (jarakDip * _RASIO_TIP_TERHADAP_DIP):
+        return False
+
+    # pastikan sendi PIP tidak menekuk agar jari setengah kepal tidak terbaca lurus
+    v1x = (titikPip[0] - titikMcp[0]) * rasioAspek
+    v1y = titikPip[1] - titikMcp[1]
+    v2x = (titikTip[0] - titikPip[0]) * rasioAspek
+    v2y = titikTip[1] - titikPip[1]
+    panjang1 = math.hypot(v1x, v1y)
+    panjang2 = math.hypot(v2x, v2y)
+    if panjang1 <= _BATAS_JARAK_PIP_MIN or panjang2 <= _BATAS_JARAK_PIP_MIN:
+        return False
+    cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
+    return cosSudut >= _COS_MIN_LURUS_PIP
 
 
 def pastikanModelTersedia(
@@ -134,10 +160,18 @@ def hitungStatusJari(
 
     pergelangan = titikLandmark[0]
     return StatusJari(
-        telunjukLurus=_apakahJariLurus(pergelangan, titikLandmark[6], titikLandmark[8], rasioAspek),
-        tengahLurus=_apakahJariLurus(pergelangan, titikLandmark[10], titikLandmark[12], rasioAspek),
-        manisLurus=_apakahJariLurus(pergelangan, titikLandmark[14], titikLandmark[16], rasioAspek),
-        kelingkingLurus=_apakahJariLurus(pergelangan, titikLandmark[18], titikLandmark[20], rasioAspek),
+        telunjukLurus=_apakahJariLurus(
+            pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek
+        ),
+        tengahLurus=_apakahJariLurus(
+            pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek
+        ),
+        manisLurus=_apakahJariLurus(
+            pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek
+        ),
+        kelingkingLurus=_apakahJariLurus(
+            pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek
+        ),
     )
 
 

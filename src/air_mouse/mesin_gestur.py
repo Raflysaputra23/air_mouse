@@ -13,6 +13,7 @@ _AMBANG_AKUMULATOR_SCROLL = 24.0
 class StatusGestur(Enum):
     TIDAK_ADA_TANGAN = "TIDAK_ADA_TANGAN"
     PAUSE = "PAUSE"
+    DIAM = "DIAM"
     GERAK = "GERAK"
     SIAP_CUBIT = "SIAP_CUBIT"
     CUBIT_KIRI_TAHAN = "CUBIT_KIRI_TAHAN"
@@ -104,21 +105,36 @@ def _apakahDataTanganValid(dataTangan: DataTangan | None) -> bool:
         return False
     if len(dataTangan.titikLandmark) < 21:
         return False
-    for indeks in (0, 4, 6, 8, 10, 12):
+    for indeks in (0, 4, 5, 6, 8, 10, 12):
         titik = dataTangan.titikLandmark[indeks]
         if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
     return True
 
 
+def _apakahPosturGerak(statusJari: StatusJari) -> bool:
+    # hanya izinkan kursor bergerak ketika telunjuk saja lurus dan jari lain terlipat
+    return (
+        statusJari.telunjukLurus
+        and not statusJari.tengahLurus
+        and not statusJari.manisLurus
+        and not statusJari.kelingkingLurus
+    )
+
+
 def _apakahCubitKiriValid(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
 ) -> bool:
-    # pastikan jempol benar-benar menuju ujung telunjuk, bukan sendi tengah saat menunjuk
+    # pastikan jempol menuju ujung telunjuk dan ujung telunjuk tidak terlipat ke dalam telapak
     jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
     jarakSendi = _jarak2D(landmark[4], landmark[6], rasioAspek)
-    return jarakUjung <= (jarakSendi * 1.05)
+    if jarakUjung > (jarakSendi * 1.05):
+        return False
+    jarakTipKeWrist = _jarak2D(landmark[8], landmark[0], rasioAspek)
+    jarakMcpKeWrist = _jarak2D(landmark[5], landmark[0], rasioAspek)
+    jarakPipKeWrist = _jarak2D(landmark[6], landmark[0], rasioAspek)
+    return jarakTipKeWrist > (jarakMcpKeWrist * 1.05) and jarakTipKeWrist >= (jarakPipKeWrist * 0.90)
 
 
 def _apakahTengahTerbukaUntukCubit(
@@ -219,7 +235,7 @@ class MesinGestur:
     def _tentukanLabelHud(self, status: StatusGestur, waktuMs: int) -> str:
         if status == StatusGestur.SCROLL:
             return self._labelScrollAktif
-        if status == StatusGestur.GERAK and self._waktuMulaiBadgeDoubleClickMs is not None:
+        if status in (StatusGestur.GERAK, StatusGestur.DIAM) and self._waktuMulaiBadgeDoubleClickMs is not None:
             selisihBadge = waktuMs - self._waktuMulaiBadgeDoubleClickMs
             if 0 <= selisihBadge < _DURASI_BADGE_DOUBLE_CLICK_MS:
                 return "DBL-CLICK"
@@ -311,7 +327,7 @@ class MesinGestur:
                     self._waktuMulaiKepalMs = None
                     self._waktuTogglePauseTerakhirMs = waktuMs
                     self._posisiKursorTerakhir = posisiLayar
-                    return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                    return self._buatHasil(StatusGestur.DIAM, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             else:
                 self._waktuMulaiKepalMs = None
             return self._buatHasil(StatusGestur.PAUSE, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -336,7 +352,8 @@ class MesinGestur:
             if rasioCubitKiri >= self._config.ambangCubitKeluar:
                 self._anchorCubit = None
                 self._waktuMulaiCubitMs = None
-                return self._buatHasil(StatusGestur.GERAK, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
+                return self._buatHasil(statusBerikut, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
             perintahDrag: list[PerintahAksi] = []
             if posisiLayar is not None:
                 self._posisiKursorTerakhir = posisiLayar
@@ -360,7 +377,8 @@ class MesinGestur:
                 self._waktuKlikTerakhirMs = waktuMs
                 self._anchorCubit = None
                 self._waktuMulaiCubitMs = None
-                return self._buatHasil(StatusGestur.GERAK, [KlikKiri()], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
+                return self._buatHasil(statusBerikut, [KlikKiri()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
             if (
                 self._waktuMulaiCubitMs is not None
@@ -376,7 +394,8 @@ class MesinGestur:
         if self._statusSekarang == StatusGestur.CUBIT_KANAN:
             self._waktuMulaiKepalMs = None
             if rasioCubitKanan >= self._config.ambangKlikKananKeluar:
-                return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
+                return self._buatHasil(statusBerikut, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             return self._buatHasil(StatusGestur.CUBIT_KANAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         if self._perbaruiTimerKepal(statusJari, waktuMs):
@@ -506,6 +525,8 @@ class MesinGestur:
             rasioCubitKanan <= self._config.ambangKlikKananMasuk
             and rasioCubitKiri > max(self._config.ambangPreCubit, 0.45)
             and statusJari.telunjukLurus
+            and not statusJari.manisLurus
+            and not statusJari.kelingkingLurus
             and _apakahTengahTerbukaUntukCubit(landmark, rasioAspek)
         ):
             self._anchorCubit = None
@@ -516,13 +537,15 @@ class MesinGestur:
             if (waktuMs - self._waktuMulaiKonfirmasiKlikKananMs) >= self._config.durasiKonfirmasiKlikKananMs:
                 self._waktuMulaiKonfirmasiKlikKananMs = None
                 return self._buatHasil(StatusGestur.CUBIT_KANAN, [KlikKanan()], rasioCubitKiri, rasioCubitKanan, waktuMs)
-            return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+            return self._buatHasil(StatusGestur.DIAM, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         self._waktuMulaiKonfirmasiKlikKananMs = None
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
-        perintahGerak: list[PerintahAksi] = []
-        if statusJari.telunjukLurus and posisiLayar is not None:
-            self._posisiKursorTerakhir = posisiLayar
-            perintahGerak = [PindahKursor(posisiLayar[0], posisiLayar[1])]
-        return self._buatHasil(StatusGestur.GERAK, perintahGerak, rasioCubitKiri, rasioCubitKanan, waktuMs)
+        if _apakahPosturGerak(statusJari):
+            perintahGerak: list[PerintahAksi] = []
+            if posisiLayar is not None:
+                self._posisiKursorTerakhir = posisiLayar
+                perintahGerak = [PindahKursor(posisiLayar[0], posisiLayar[1])]
+            return self._buatHasil(StatusGestur.GERAK, perintahGerak, rasioCubitKiri, rasioCubitKanan, waktuMs)
+        return self._buatHasil(StatusGestur.DIAM, [], rasioCubitKiri, rasioCubitKanan, waktuMs)

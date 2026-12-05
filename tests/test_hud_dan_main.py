@@ -306,11 +306,13 @@ def test_gambar_overlay_kembalikan_ukuran_hud_valid():
 
     dataTangan = _buatDataTanganContoh(jarakCubitKiri=0.35)
     overlaySiap = hud.gambarOverlay(frameHitam, dataTangan, _buatHasil(StatusGestur.SIAP_CUBIT), 29.0)
+    overlayDiam = hud.gambarOverlay(frameHitam, dataTangan, _buatHasil(StatusGestur.DIAM), 29.0)
     overlayCubit = hud.gambarOverlay(
         frameHitam, dataTangan, _buatHasil(StatusGestur.CUBIT_KIRI_TAHAN), 29.0
     )
     overlayDrag = hud.gambarOverlay(frameHitam, dataTangan, _buatHasil(StatusGestur.DRAG), 29.0)
 
+    assert overlayDiam.shape == (270, 360, 3)
     assert overlaySiap.shape == (270, 360, 3)
     assert overlayCubit.shape == (270, 360, 3)
     assert overlayDrag.shape == (270, 360, 3)

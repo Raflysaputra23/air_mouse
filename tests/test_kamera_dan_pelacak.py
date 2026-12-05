@@ -336,6 +336,17 @@ def test_hitung_status_jari_lurus_dan_terlipat():
     assert statusAman.tengahLurus is False
 
 
+def test_hitung_status_jari_tolak_jari_hampir_menggenggam():
+    landmarkSetengahKepal = _buatLandmarkTangan(telunjukLurus=True)
+    # tekuk sendi PIP->DIP->TIP sehingga sudut PIP menekuk > 60 derajat
+    landmarkSetengahKepal[5] = (0.44, 0.58, 0.0)
+    landmarkSetengahKepal[6] = (0.44, 0.44, 0.0)
+    landmarkSetengahKepal[7] = (0.55, 0.48, 0.0)
+    landmarkSetengahKepal[8] = (0.60, 0.56, 0.0)
+    statusSetengah = hitungStatusJari(landmarkSetengahKepal)
+    assert statusSetengah.telunjukLurus is False
+
+
 def test_ekstrak_data_tangan_guard_skala_kecil():
     landmarkBerimpit = _buatLandmarkTangan(telunjukLurus=True)
     landmarkBerimpit[9] = landmarkBerimpit[0]

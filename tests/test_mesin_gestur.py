@@ -46,15 +46,22 @@ def buatDataTangan(
     *,
     jarakPipTelunjuk: float = 0.50,
     tengahTerbukaUntukCubit: bool = False,
+    telunjukTerlipatDalamTelapak: bool = False,
     rasioAspek: float = 1.0,
 ) -> DataTangan:
     daftarLandmark = [(0.5, 0.5, 0.0)] * 21
     daftarLandmark[0] = (0.5, 0.8, 0.0)
+    daftarLandmark[5] = (0.5, 0.8 - skalaTelapak, 0.0)
     daftarLandmark[9] = (0.5, 0.8 - skalaTelapak, 0.0)
-    daftarLandmark[4] = (0.5, yScroll, 0.0)
-    daftarLandmark[6] = (0.5 + (jarakPipTelunjuk * skalaTelapak) / rasioAspek, yScroll, 0.0)
-    # posisi Y landmark 8 dan 12 disamakan agar rata-rata Y tepat sama dengan yScroll
-    daftarLandmark[8] = (0.5 + (jarakTelunjuk * skalaTelapak) / rasioAspek, yScroll, 0.0)
+    if telunjukTerlipatDalamTelapak:
+        daftarLandmark[4] = (0.5, 0.66, 0.0)
+        daftarLandmark[6] = (0.5, 0.52, 0.0)
+        daftarLandmark[8] = (0.5 + (jarakTelunjuk * skalaTelapak) / rasioAspek, 0.66, 0.0)
+    else:
+        daftarLandmark[4] = (0.5, yScroll, 0.0)
+        daftarLandmark[6] = (0.5 + (jarakPipTelunjuk * skalaTelapak) / rasioAspek, yScroll, 0.0)
+        # posisi Y landmark 8 dan 12 disamakan agar rata-rata Y tepat sama dengan yScroll
+        daftarLandmark[8] = (0.5 + (jarakTelunjuk * skalaTelapak) / rasioAspek, yScroll, 0.0)
     daftarLandmark[12] = (0.5 - (jarakTengah * skalaTelapak) / rasioAspek, yScroll, 0.0)
     daftarLandmark[10] = (0.5, 0.65 if tengahTerbukaUntukCubit else 0.40, 0.0)
     return DataTangan(
@@ -209,7 +216,7 @@ def test_klik_kanan_sekali_per_cubitan_dengan_histeresis():
         (500, 500),
         100,
     )
-    assert hasilTunggu.status == StatusGestur.GERAK
+    assert hasilTunggu.status == StatusGestur.DIAM
     assert hasilTunggu.daftarPerintah == []
 
     hasilKlikKanan = mesin.evaluasi(
@@ -366,10 +373,10 @@ def test_kepal_pause_resume_dan_toggle_manual_lepas_drag():
     hasilDalamCooldown = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 1700)
     assert hasilDalamCooldown.status == StatusGestur.PAUSE
 
-    # setelah cooldown 1000 ms selesai (t >= 1750), kepal 750 ms mengaktifkan kembali
+    # setelah cooldown 1000 ms selesai (t >= 1750), kepal 750 ms mengaktifkan kembali ke DIAM sampai telunjuk terangkat
     mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 1800)
     hasilResume = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 2550)
-    assert hasilResume.status == StatusGestur.GERAK
+    assert hasilResume.status == StatusGestur.DIAM
     assert hasilResume.daftarPerintah == []
 
     # togglePauseManual saat DRAG harus mengembalikan LepasDrag dan masuk PAUSE
@@ -407,6 +414,47 @@ def test_angkat_telunjuk_genggam_lainnya_murni_gerak_tanpa_klik_kanan_atau_cubit
         hasil = mesin.evaluasi(dataGenggam, (350 + waktuMs, 420), waktuMs)
         assert hasil.status == StatusGestur.GERAK
         assert hasil.daftarPerintah == [PindahKursor(350 + waktuMs, 420)]
+
+
+def test_hanya_telunjuk_saja_yang_bisa_gerak_jari_lain_masuk_diam():
+    mesin = MesinGestur(ConfigAplikasi())
+
+    posturNonGerak = [
+        StatusJari(False, True, False, False),
+        StatusJari(False, False, True, False),
+        StatusJari(False, False, False, True),
+        StatusJari(True, False, True, False),
+        StatusJari(True, False, False, True),
+        StatusJari(True, True, True, True),
+        JARI_KEPAL,
+    ]
+    waktuMs = 100
+    for statusJari in posturNonGerak:
+        hasil = mesin.evaluasi(
+            buatDataTangan(0.80, 0.80, statusJari),
+            (400 + waktuMs, 350),
+            waktuMs,
+        )
+        assert hasil.status == StatusGestur.DIAM
+        assert hasil.daftarPerintah == []
+        waktuMs += 50
+
+    # kelingking lurus sementara telunjuk terlipat di dalam telapak dekat jempol -> tetap DIAM, tidak cubit
+    dataKelingking = buatDataTangan(
+        jarakTelunjuk=0.15,
+        jarakTengah=0.80,
+        statusJari=StatusJari(False, False, False, True),
+        telunjukTerlipatDalamTelapak=True,
+    )
+    for stepMs in (500, 560, 620):
+        hasilKelingking = mesin.evaluasi(dataKelingking, (650, 350), stepMs)
+        assert hasilKelingking.status == StatusGestur.DIAM
+        assert hasilKelingking.daftarPerintah == []
+
+    # saat hanya telunjuk saja yang lurus, barulah status GERAK dan kursor bergerak
+    hasilGerak = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (700, 360), 660)
+    assert hasilGerak.status == StatusGestur.GERAK
+    assert hasilGerak.daftarPerintah == [PindahKursor(700, 360)]
 
 
 def test_klik_kanan_butuh_jari_tengah_terangkat_dan_konfirmasi():
