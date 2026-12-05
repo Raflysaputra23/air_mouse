@@ -361,10 +361,14 @@ class _FakeDetector:
     def __init__(self, hasilLandmark: list[list[SimpleNamespace]] | None = None) -> None:
         self.riwayatPanggilan: list[tuple[np.ndarray, int]] = []
         self._hasilLandmark = hasilLandmark if hasilLandmark is not None else []
+        self.hasilAntrean: list[tuple[list[list[SimpleNamespace]], list[list[SimpleNamespace]]]] = []
         self.sudahDitutup = False
 
     def detect_for_video(self, mpImage, timestampMs: int):
         self.riwayatPanggilan.append((mpImage.numpy_view().copy(), timestampMs))
+        if self.hasilAntrean:
+            daftarLandmark, daftarSisi = self.hasilAntrean.pop(0)
+            return SimpleNamespace(hand_landmarks=daftarLandmark, handedness=daftarSisi)
         return SimpleNamespace(hand_landmarks=self._hasilLandmark)
 
     def close(self) -> None:
@@ -455,7 +459,7 @@ def test_pelacak_tangan_opsi_mediapipe_tasks_tanpa_solutions(monkeypatch, tmp_pa
         assert len(opsiTertangkap) == 1
         opsi = opsiTertangkap[0]
         assert opsi.running_mode == modulPelacak.vision.RunningMode.VIDEO
-        assert opsi.num_hands == 1
+        assert opsi.num_hands == 2
         assert opsi.min_hand_detection_confidence == pytest.approx(0.65)
         assert opsi.min_hand_presence_confidence == pytest.approx(0.7)
         assert opsi.min_tracking_confidence == pytest.approx(0.75)
@@ -476,4 +480,60 @@ def test_pelacak_tangan_opsi_mediapipe_tasks_tanpa_solutions(monkeypatch, tmp_pa
             assert node.attr != "solutions"
         if isinstance(node, ast.Name):
             assert node.id != "solutions"
+
+
+def _buatLandmarkGeser(offsetX: float, *, telunjukLurus: bool = True) -> list[SimpleNamespace]:
+    return [
+        SimpleNamespace(x=titik[0] + offsetX, y=titik[1], z=titik[2])
+        for titik in _buatLandmarkTangan(telunjukLurus=telunjukLurus)
+    ]
+
+
+def test_kunci_tangan_pertama_abaikan_tangan_kedua_sampai_tangan_pertama_keluar(tmp_path: Path):
+    tanganKiri = _buatLandmarkGeser(-0.25, telunjukLurus=True)
+    tanganKanan = _buatLandmarkGeser(0.25, telunjukLurus=False)
+    sisiKiri = [SimpleNamespace(category_name="Left")]
+    sisiKanan = [SimpleNamespace(category_name="Right")]
+
+    fakeDetector = _FakeDetector()
+    fakeDetector.hasilAntrean = [
+        ([tanganKiri], [sisiKiri]),
+        ([tanganKanan, tanganKiri], [sisiKanan, sisiKiri]),
+        ([tanganKanan], [sisiKanan]),
+        ([tanganKanan], [sisiKanan]),
+        ([tanganKanan], [sisiKanan]),
+        ([tanganKanan], [sisiKanan]),
+        ([tanganKanan], [sisiKanan]),
+    ]
+
+    pelacak = PelacakTangan(
+        pathModel=tmp_path / "model.task",
+        detector=fakeDetector,
+        batasFrameLepasKunci=5,
+        jarakMaksKunciTangan=0.35,
+    )
+    frame640x480 = np.zeros((480, 640, 3), dtype=np.uint8)
+
+    # frame 1: tangan kiri muncul pertama -> terkunci
+    hasil1 = pelacak.prosesFrame(frame640x480, 10)
+    assert hasil1 is not None
+    assert hasil1.rasioAspek == pytest.approx(640 / 480)
+    assert hasil1.titikLandmark[0][0] == pytest.approx(0.25, abs=1e-4)
+
+    # frame 2: tangan kanan masuk di indeks 0 output MediaPipe -> tetap pilih tangan kiri
+    hasil2 = pelacak.prosesFrame(frame640x480, 20)
+    assert hasil2 is not None
+    assert hasil2.titikLandmark[0][0] == pytest.approx(0.25, abs=1e-4)
+    assert hasil2.statusJari.telunjukLurus is True
+
+    # frame 3-6 (hilang 1..4 frame < 5): tangan kiri hilang, tangan kanan di frame tidak boleh merebut
+    for idx, ts in enumerate((30, 40, 50, 60), start=1):
+        assert pelacak.prosesFrame(frame640x480, ts) is None, f"frame hilang ke-{idx} tidak boleh pindah"
+
+    # frame 7 (hilang ke-5 == batasFrameLepasKunci): kunci lepas dan tangan kanan baru terdeteksi
+    hasilLepas = pelacak.prosesFrame(frame640x480, 70)
+    assert hasilLepas is not None
+    assert hasilLepas.titikLandmark[0][0] == pytest.approx(0.75, abs=1e-4)
+    assert hasilLepas.statusJari.telunjukLurus is False
+
 

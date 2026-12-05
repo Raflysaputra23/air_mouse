@@ -54,10 +54,19 @@ def _ambilKoordinatTitik(titik: Any) -> tuple[float, float, float] | None:
         return None
 
 
+def _jarak2DAspek(
+    titikA: tuple[float, float, float] | tuple[float, float],
+    titikB: tuple[float, float, float] | tuple[float, float],
+    rasioAspek: float = 1.0,
+) -> float:
+    return math.hypot((titikA[0] - titikB[0]) * rasioAspek, titikA[1] - titikB[1])
+
+
 def _apakahJariLurus(
     pergelangan: Any,
     sendiPip: Any,
     ujungJari: Any,
+    rasioAspek: float = 1.0,
 ) -> bool:
     titikPergelangan = _ambilKoordinatTitik(pergelangan)
     titikPip = _ambilKoordinatTitik(sendiPip)
@@ -69,14 +78,8 @@ def _apakahJariLurus(
         if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
 
-    jarakPip = math.hypot(
-        titikPip[0] - titikPergelangan[0],
-        titikPip[1] - titikPergelangan[1],
-    )
-    jarakTip = math.hypot(
-        titikTip[0] - titikPergelangan[0],
-        titikTip[1] - titikPergelangan[1],
-    )
+    jarakPip = _jarak2DAspek(titikPip, titikPergelangan, rasioAspek)
+    jarakTip = _jarak2DAspek(titikTip, titikPergelangan, rasioAspek)
     if not (math.isfinite(jarakPip) and math.isfinite(jarakTip)):
         return False
     if jarakPip <= _BATAS_JARAK_PIP_MIN:
@@ -117,7 +120,10 @@ def pastikanModelTersedia(
     return pathTarget
 
 
-def hitungStatusJari(titikLandmark: Sequence[tuple[float, float, float]]) -> StatusJari:
+def hitungStatusJari(
+    titikLandmark: Sequence[tuple[float, float, float]],
+    rasioAspek: float = 1.0,
+) -> StatusJari:
     if len(titikLandmark) < 21:
         return StatusJari(
             telunjukLurus=False,
@@ -128,17 +134,24 @@ def hitungStatusJari(titikLandmark: Sequence[tuple[float, float, float]]) -> Sta
 
     pergelangan = titikLandmark[0]
     return StatusJari(
-        telunjukLurus=_apakahJariLurus(pergelangan, titikLandmark[6], titikLandmark[8]),
-        tengahLurus=_apakahJariLurus(pergelangan, titikLandmark[10], titikLandmark[12]),
-        manisLurus=_apakahJariLurus(pergelangan, titikLandmark[14], titikLandmark[16]),
-        kelingkingLurus=_apakahJariLurus(pergelangan, titikLandmark[18], titikLandmark[20]),
+        telunjukLurus=_apakahJariLurus(pergelangan, titikLandmark[6], titikLandmark[8], rasioAspek),
+        tengahLurus=_apakahJariLurus(pergelangan, titikLandmark[10], titikLandmark[12], rasioAspek),
+        manisLurus=_apakahJariLurus(pergelangan, titikLandmark[14], titikLandmark[16], rasioAspek),
+        kelingkingLurus=_apakahJariLurus(pergelangan, titikLandmark[18], titikLandmark[20], rasioAspek),
     )
 
 
 def ekstrakDataTangan(
     titikLandmark: Sequence[tuple[float, float, float]],
     waktuMs: int,
+    rasioAspek: float = 1.0,
 ) -> DataTangan | None:
+    if isinstance(rasioAspek, bool) or not isinstance(rasioAspek, (int, float)):
+        return None
+    rasioFloat = float(rasioAspek)
+    if not math.isfinite(rasioFloat) or rasioFloat <= 0.0:
+        return None
+
     if len(titikLandmark) < 21:
         return None
 
@@ -152,24 +165,40 @@ def ekstrakDataTangan(
             return None
         daftarTitik.append((x, y, z))
 
-    skalaTelapak = math.hypot(
-        daftarTitik[9][0] - daftarTitik[0][0],
-        daftarTitik[9][1] - daftarTitik[0][1],
-    )
+    skalaTelapak = _jarak2DAspek(daftarTitik[9], daftarTitik[0], rasioFloat)
     if not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
         return None
 
-    statusJari = hitungStatusJari(daftarTitik)
+    statusJari = hitungStatusJari(daftarTitik, rasioFloat)
     return DataTangan(
         titikLandmark=tuple(daftarTitik),
         skalaTelapak=skalaTelapak,
         statusJari=statusJari,
         waktuMs=int(waktuMs),
+        rasioAspek=rasioFloat,
     )
 
 
+def _hitungPusatTelapak(titikLandmark: Sequence[tuple[float, float, float]]) -> tuple[float, float]:
+    indeksTelapak = (0, 5, 9, 13, 17)
+    rataX = sum(titikLandmark[i][0] for i in indeksTelapak) / len(indeksTelapak)
+    rataY = sum(titikLandmark[i][1] for i in indeksTelapak) / len(indeksTelapak)
+    return (rataX, rataY)
+
+
+def _ambilLabelSisiTangan(hasil: Any, indeks: int) -> str | None:
+    daftarSisi = getattr(hasil, "handedness", None)
+    if not daftarSisi or indeks >= len(daftarSisi):
+        return None
+    kandidat = daftarSisi[indeks]
+    if not kandidat:
+        return None
+    label = getattr(kandidat[0], "category_name", None)
+    return str(label) if label else None
+
+
 class PelacakTangan:
-    # pembungkus HandLandmarker MediaPipe Tasks mode VIDEO dengan timestamp monotonik
+    # pembungkus HandLandmarker MediaPipe Tasks mode VIDEO dengan kunci 1 tangan pertama
     def __init__(
         self,
         pathModel: Path,
@@ -177,11 +206,28 @@ class PelacakTangan:
         minHadir: float = 0.6,
         minLacak: float = 0.6,
         detector: Any = None,
+        batasFrameLepasKunci: int = 5,
+        jarakMaksKunciTangan: float = 0.35,
     ) -> None:
         self._minDeteksi = _validasiConfidence("minDeteksi", minDeteksi)
         self._minHadir = _validasiConfidence("minHadir", minHadir)
         self._minLacak = _validasiConfidence("minLacak", minLacak)
+        if isinstance(batasFrameLepasKunci, bool) or not isinstance(batasFrameLepasKunci, int) or batasFrameLepasKunci <= 0:
+            raise ValueError("batasFrameLepasKunci harus berupa bilangan bulat positif")
+        if (
+            isinstance(jarakMaksKunciTangan, bool)
+            or not isinstance(jarakMaksKunciTangan, (int, float))
+            or not math.isfinite(jarakMaksKunciTangan)
+            or jarakMaksKunciTangan <= 0.0
+        ):
+            raise ValueError("jarakMaksKunciTangan harus lebih besar dari 0")
+
+        self._batasFrameLepasKunci = batasFrameLepasKunci
+        self._jarakMaksKunciTangan = float(jarakMaksKunciTangan)
         self._waktuTerakhirMs: int | None = None
+        self._pusatTanganTerkunci: tuple[float, float] | None = None
+        self._sisiTanganTerkunci: str | None = None
+        self._jumlahFrameHilangKunci = 0
 
         if detector is not None:
             self._detector = detector
@@ -191,20 +237,72 @@ class PelacakTangan:
         if not pathTarget.is_file():
             raise FileNotFoundError(f"File model pelacak tangan tidak ditemukan: {pathTarget}")
 
-        # muat model lewat buffer bytes agar aman terhadap variasi path Windows di MediaPipe C++
+        # muat model lewat buffer bytes dan lacak hingga 2 tangan untuk penguncian internal
         opsi = vision.HandLandmarkerOptions(
             base_options=mpPython.BaseOptions(model_asset_buffer=pathTarget.read_bytes()),
             running_mode=vision.RunningMode.VIDEO,
-            num_hands=1,
+            num_hands=2,
             min_hand_detection_confidence=self._minDeteksi,
             min_hand_presence_confidence=self._minHadir,
             min_tracking_confidence=self._minLacak,
         )
         self._detector = vision.HandLandmarker.create_from_options(opsi)
 
+    def _resetKunciTangan(self) -> None:
+        self._pusatTanganTerkunci = None
+        self._sisiTanganTerkunci = None
+        self._jumlahFrameHilangKunci = 0
+
+    def _kunciKeKandidat(self, kandidat: tuple[DataTangan, tuple[float, float], str | None]) -> DataTangan:
+        dataTangan, pusatTelapak, sisiTangan = kandidat
+        self._pusatTanganTerkunci = pusatTelapak
+        if sisiTangan is not None:
+            self._sisiTanganTerkunci = sisiTangan
+        self._jumlahFrameHilangKunci = 0
+        return dataTangan
+
+    def _pilihTanganTerkunci(
+        self,
+        daftarKandidat: list[tuple[DataTangan, tuple[float, float], str | None]],
+        rasioAspek: float,
+    ) -> DataTangan | None:
+        if self._pusatTanganTerkunci is None:
+            if not daftarKandidat:
+                return None
+            return self._kunciKeKandidat(daftarKandidat[0])
+
+        kandidatCocok: list[tuple[int, float, tuple[DataTangan, tuple[float, float], str | None]]] = []
+        for kandidat in daftarKandidat:
+            _, pusatTelapak, sisiTangan = kandidat
+            jarak = _jarak2DAspek(pusatTelapak, self._pusatTanganTerkunci, rasioAspek)
+            if jarak <= self._jarakMaksKunciTangan:
+                prioritasSisi = (
+                    0
+                    if self._sisiTanganTerkunci is not None and sisiTangan == self._sisiTanganTerkunci
+                    else 1
+                )
+                kandidatCocok.append((prioritasSisi, jarak, kandidat))
+
+        if kandidatCocok:
+            kandidatCocok.sort(key=lambda item: (item[0], item[1]))
+            return self._kunciKeKandidat(kandidatCocok[0][2])
+
+        # tahan kunci beberapa frame sebelum pindah agar tangan kedua tidak langsung merebut fokus
+        self._jumlahFrameHilangKunci += 1
+        if self._jumlahFrameHilangKunci < self._batasFrameLepasKunci:
+            return None
+
+        self._resetKunciTangan()
+        if daftarKandidat:
+            return self._kunciKeKandidat(daftarKandidat[0])
+        return None
+
     def prosesFrame(self, frameBgr: Any, waktuMs: int) -> DataTangan | None:
         if self._detector is None or frameBgr is None or getattr(frameBgr, "size", 0) == 0:
             return None
+
+        bentuk = getattr(frameBgr, "shape", ())
+        rasioAspek = float(bentuk[1]) / float(bentuk[0]) if len(bentuk) >= 2 and bentuk[0] > 0 else 1.0
 
         frameRgb = cv2.cvtColor(frameBgr, cv2.COLOR_BGR2RGB)
         mpImage = mp.Image(image_format=mp.ImageFormat.SRGB, data=frameRgb)
@@ -219,20 +317,21 @@ class PelacakTangan:
         self._waktuTerakhirMs = waktuKirim
 
         hasil = self._detector.detect_for_video(mpImage, waktuKirim)
-        daftarTangan = getattr(hasil, "hand_landmarks", None)
-        if not daftarTangan:
-            return None
+        daftarTangan = getattr(hasil, "hand_landmarks", None) or []
 
-        tanganPertama = daftarTangan[0]
-        daftarTitik: list[tuple[float, float, float]] = []
-        for titik in tanganPertama:
-            koordinat = _ambilKoordinatTitik(titik)
-            if koordinat is None:
-                return None
-            daftarTitik.append(koordinat)
-        return ekstrakDataTangan(daftarTitik, waktuKirim)
+        daftarKandidat: list[tuple[DataTangan, tuple[float, float], str | None]] = []
+        for indeks, tanganMentah in enumerate(daftarTangan):
+            dataTangan = ekstrakDataTangan(tanganMentah, waktuKirim, rasioAspek)
+            if dataTangan is None:
+                continue
+            pusatTelapak = _hitungPusatTelapak(dataTangan.titikLandmark)
+            sisiTangan = _ambilLabelSisiTangan(hasil, indeks)
+            daftarKandidat.append((dataTangan, pusatTelapak, sisiTangan))
+
+        return self._pilihTanganTerkunci(daftarKandidat, rasioAspek)
 
     def tutup(self) -> None:
+        self._resetKunciTangan()
         if self._detector is not None:
             if hasattr(self._detector, "close"):
                 self._detector.close()

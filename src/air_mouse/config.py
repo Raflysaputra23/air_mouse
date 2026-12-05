@@ -52,16 +52,19 @@ class ConfigAplikasi:
     minCutoff: float = 1.2
     beta: float = 0.04
     dCutoff: float = 1.0
-    ambangPreCubit: float = 0.48
-    ambangCubitMasuk: float = 0.32
-    ambangCubitKeluar: float = 0.42
-    ambangKlikKananMasuk: float = 0.32
-    ambangKlikKananKeluar: float = 0.42
+    ambangPreCubit: float = 0.35
+    ambangCubitMasuk: float = 0.23
+    ambangCubitKeluar: float = 0.32
+    ambangKlikKananMasuk: float = 0.22
+    ambangKlikKananKeluar: float = 0.32
     durasiDragMs: int = 240
+    durasiKonfirmasiCubitMs: int = 45
+    durasiKonfirmasiKlikKananMs: int = 60
     jedaDoubleClickMs: int = 400
     radiusDoubleClickPx: int = 45
     durasiKepalPauseMs: int = 750
     cooldownPauseMs: int = 1000
+    batasFrameLepasKunciTangan: int = 5
     deadzoneScroll: float = 0.012
     sensitivitasScroll: float = 900.0
     invertScroll: bool = False
@@ -80,10 +83,13 @@ class ConfigAplikasi:
             "tinggiFrame",
             "targetFps",
             "durasiDragMs",
+            "durasiKonfirmasiCubitMs",
+            "durasiKonfirmasiKlikKananMs",
             "jedaDoubleClickMs",
             "radiusDoubleClickPx",
             "durasiKepalPauseMs",
             "cooldownPauseMs",
+            "batasFrameLepasKunciTangan",
             "lebarHud",
             "tinggiHud",
         )
@@ -133,12 +139,16 @@ class ConfigAplikasi:
             raise ValueError("Parameter One-Euro Filter tidak valid")
         if (
             self.durasiDragMs < 0
+            or self.durasiKonfirmasiCubitMs < 0
+            or self.durasiKonfirmasiKlikKananMs < 0
             or self.jedaDoubleClickMs < 0
             or self.radiusDoubleClickPx < 0
             or self.durasiKepalPauseMs < 0
             or self.cooldownPauseMs < 0
         ):
             raise ValueError("Durasi dan radius gestur tidak boleh negatif")
+        if self.batasFrameLepasKunciTangan <= 0:
+            raise ValueError("batasFrameLepasKunciTangan harus lebih besar dari 0")
         if self.deadzoneScroll < 0.0 or self.sensitivitasScroll <= 0.0:
             raise ValueError("Parameter scroll tidak valid")
 

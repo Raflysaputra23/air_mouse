@@ -33,6 +33,7 @@ class DataTangan:
     skalaTelapak: float
     statusJari: StatusJari
     waktuMs: int
+    rasioAspek: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -78,8 +79,12 @@ class HasilEvaluasi:
     rasioCubitKanan: float | None
 
 
-def _jarak2D(titikA: tuple[float, float, float], titikB: tuple[float, float, float]) -> float:
-    return math.hypot(titikA[0] - titikB[0], titikA[1] - titikB[1])
+def _jarak2D(
+    titikA: tuple[float, float, float],
+    titikB: tuple[float, float, float],
+    rasioAspek: float = 1.0,
+) -> float:
+    return math.hypot((titikA[0] - titikB[0]) * rasioAspek, titikA[1] - titikB[1])
 
 
 def _jarakPx(titikA: tuple[int, int], titikB: tuple[int, int]) -> float:
@@ -91,13 +96,35 @@ def _apakahDataTanganValid(dataTangan: DataTangan | None) -> bool:
         return False
     if not math.isfinite(dataTangan.skalaTelapak) or dataTangan.skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
         return False
+    if not math.isfinite(dataTangan.rasioAspek) or dataTangan.rasioAspek <= 0.0:
+        return False
     if len(dataTangan.titikLandmark) < 21:
         return False
-    for indeks in (4, 8, 12):
+    for indeks in (0, 4, 6, 8, 10, 12):
         titik = dataTangan.titikLandmark[indeks]
         if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
     return True
+
+
+def _apakahCubitKiriValid(
+    landmark: tuple[tuple[float, float, float], ...],
+    rasioAspek: float,
+) -> bool:
+    # pastikan jempol benar-benar menuju ujung telunjuk, bukan sendi tengah saat menunjuk
+    jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
+    jarakSendi = _jarak2D(landmark[4], landmark[6], rasioAspek)
+    return jarakUjung <= (jarakSendi * 1.05)
+
+
+def _apakahTengahTerbukaUntukCubit(
+    landmark: tuple[tuple[float, float, float], ...],
+    rasioAspek: float,
+) -> bool:
+    # jari tengah harus terangkat keluar telapak agar kepalan tidak memicu klik kanan
+    jarakUjung = _jarak2D(landmark[12], landmark[0], rasioAspek)
+    jarakSendi = _jarak2D(landmark[10], landmark[0], rasioAspek)
+    return jarakUjung > (jarakSendi * 1.02)
 
 
 def _apakahKepal(statusJari: StatusJari) -> bool:
@@ -139,12 +166,16 @@ class MesinGestur:
         self._anchorScrollY: float | None = None
         self._waktuMulaiKepalMs: int | None = None
         self._waktuTogglePauseTerakhirMs: int | None = None
+        self._waktuMulaiKonfirmasiCubitKiriMs: int | None = None
+        self._waktuMulaiKonfirmasiKlikKananMs: int | None = None
 
     def _resetStateAktif(self, resetRiwayatKlik: bool = False) -> None:
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
         self._anchorScrollY = None
         self._waktuMulaiKepalMs = None
+        self._waktuMulaiKonfirmasiCubitKiriMs = None
+        self._waktuMulaiKonfirmasiKlikKananMs = None
         if resetRiwayatKlik:
             self._waktuKlikTerakhirMs = None
             self._posisiKlikTerakhir = None
@@ -215,6 +246,27 @@ class MesinGestur:
         self._waktuTogglePauseTerakhirMs = waktuMs
         return daftarPerintah
 
+    def _masukAtauPertahankanSiapCubit(
+        self,
+        posisiLayar: tuple[int, int] | None,
+        waktuMs: int,
+        rasioCubitKiri: float,
+        rasioCubitKanan: float,
+    ) -> HasilEvaluasi:
+        perintahSiap: list[PerintahAksi] = []
+        if self._statusSekarang != StatusGestur.SIAP_CUBIT:
+            if self._cocokJendelaDoubleClick(posisiLayar, waktuMs):
+                assert self._posisiKlikTerakhir is not None
+                anchorSiap = self._posisiKlikTerakhir
+                self._anchorCubit = anchorSiap
+                self._posisiKursorTerakhir = anchorSiap
+                perintahSiap = [PindahKursor(anchorSiap[0], anchorSiap[1])]
+            else:
+                self._anchorCubit = (
+                    self._posisiKursorTerakhir if self._posisiKursorTerakhir is not None else posisiLayar
+                )
+        return self._buatHasil(StatusGestur.SIAP_CUBIT, perintahSiap, rasioCubitKiri, rasioCubitKanan, waktuMs)
+
     def evaluasi(
         self,
         dataTangan: DataTangan | None,
@@ -225,9 +277,11 @@ class MesinGestur:
         if dataValid:
             assert dataTangan is not None
             landmark = dataTangan.titikLandmark
-            rasioCubitKiri: float | None = _jarak2D(landmark[4], landmark[8]) / dataTangan.skalaTelapak
-            rasioCubitKanan: float | None = _jarak2D(landmark[4], landmark[12]) / dataTangan.skalaTelapak
+            rasioAspek = dataTangan.rasioAspek
+            rasioCubitKiri: float | None = _jarak2D(landmark[4], landmark[8], rasioAspek) / dataTangan.skalaTelapak
+            rasioCubitKanan: float | None = _jarak2D(landmark[4], landmark[12], rasioAspek) / dataTangan.skalaTelapak
         else:
+            rasioAspek = 1.0
             rasioCubitKiri = None
             rasioCubitKanan = None
 
@@ -278,11 +332,9 @@ class MesinGestur:
                 if (
                     self._waktuKlikTerakhirMs is not None
                     and 0 <= (waktuMs - self._waktuKlikTerakhirMs) <= self._config.jedaDoubleClickMs
-                    and (
-                        anchorKlik is None
-                        or self._posisiKlikTerakhir is None
-                        or _jarakPx(anchorKlik, self._posisiKlikTerakhir) <= self._config.radiusDoubleClickPx
-                    )
+                    and anchorKlik is not None
+                    and self._posisiKlikTerakhir is not None
+                    and _jarakPx(anchorKlik, self._posisiKlikTerakhir) <= self._config.radiusDoubleClickPx
                 ):
                     self._waktuMulaiBadgeDoubleClickMs = waktuMs
                 self._posisiKlikTerakhir = anchorKlik
@@ -313,37 +365,50 @@ class MesinGestur:
             self._waktuTogglePauseTerakhirMs = waktuMs
             return self._buatHasil(StatusGestur.PAUSE, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
-        if rasioCubitKiri <= self._config.ambangCubitMasuk:
-            perintahCubit: list[PerintahAksi] = []
-            if self._cocokJendelaDoubleClick(posisiLayar, waktuMs):
-                assert self._posisiKlikTerakhir is not None
-                anchor = self._posisiKlikTerakhir
-                if self._statusSekarang != StatusGestur.SIAP_CUBIT or self._anchorCubit != anchor:
-                    perintahCubit = [PindahKursor(anchor[0], anchor[1])]
-                self._anchorCubit = anchor
-                self._posisiKursorTerakhir = anchor
-            else:
-                if self._statusSekarang == StatusGestur.SIAP_CUBIT and self._anchorCubit is not None:
-                    anchor = self._anchorCubit
-                elif self._posisiKursorTerakhir is not None:
-                    anchor = self._posisiKursorTerakhir
+        cubitKiriTerpenuhi = (
+            rasioCubitKiri <= self._config.ambangCubitMasuk
+            and _apakahCubitKiriValid(landmark, rasioAspek)
+        )
+        if cubitKiriTerpenuhi:
+            self._waktuMulaiKonfirmasiKlikKananMs = None
+            if self._waktuMulaiKonfirmasiCubitKiriMs is None:
+                self._waktuMulaiKonfirmasiCubitKiriMs = waktuMs
+            if (waktuMs - self._waktuMulaiKonfirmasiCubitKiriMs) >= self._config.durasiKonfirmasiCubitMs:
+                self._waktuMulaiKonfirmasiCubitKiriMs = None
+                perintahCubit: list[PerintahAksi] = []
+                if self._cocokJendelaDoubleClick(posisiLayar, waktuMs):
+                    assert self._posisiKlikTerakhir is not None
+                    anchor = self._posisiKlikTerakhir
+                    if self._statusSekarang != StatusGestur.SIAP_CUBIT or self._anchorCubit != anchor:
+                        perintahCubit = [PindahKursor(anchor[0], anchor[1])]
+                    self._anchorCubit = anchor
+                    self._posisiKursorTerakhir = anchor
                 else:
-                    anchor = posisiLayar
-                self._anchorCubit = anchor
-            self._waktuMulaiCubitMs = waktuMs
-            return self._buatHasil(
-                StatusGestur.CUBIT_KIRI_TAHAN,
-                perintahCubit,
-                rasioCubitKiri,
-                rasioCubitKanan,
-                waktuMs,
-            )
+                    if self._statusSekarang == StatusGestur.SIAP_CUBIT and self._anchorCubit is not None:
+                        anchor = self._anchorCubit
+                    elif self._posisiKursorTerakhir is not None:
+                        anchor = self._posisiKursorTerakhir
+                    else:
+                        anchor = posisiLayar
+                    self._anchorCubit = anchor
+                self._waktuMulaiCubitMs = waktuMs
+                return self._buatHasil(
+                    StatusGestur.CUBIT_KIRI_TAHAN,
+                    perintahCubit,
+                    rasioCubitKiri,
+                    rasioCubitKanan,
+                    waktuMs,
+                )
+            return self._masukAtauPertahankanSiapCubit(posisiLayar, waktuMs, rasioCubitKiri, rasioCubitKanan)
+
+        self._waktuMulaiKonfirmasiCubitKiriMs = None
 
         # SCROLL dievaluasi sebelum SIAP_CUBIT agar jari tengah terangkat tidak membekukan kursor
         if _apakahPosturScroll(statusJari, rasioCubitKiri, rasioCubitKanan, self._config):
             self._anchorCubit = None
             self._waktuMulaiCubitMs = None
             self._waktuMulaiBadgeDoubleClickMs = None
+            self._waktuMulaiKonfirmasiKlikKananMs = None
             posisiScrollY = (landmark[8][1] + landmark[12][1]) / 2.0
             if self._anchorScrollY is None:
                 self._anchorScrollY = posisiScrollY
@@ -360,29 +425,27 @@ class MesinGestur:
             return self._buatHasil(StatusGestur.SCROLL, perintahScroll, rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         # zona pre-cubit membekukan kursor sebelum jari telunjuk menyentuh jempol
-        if rasioCubitKiri <= self._config.ambangPreCubit:
-            perintahSiap: list[PerintahAksi] = []
-            if self._statusSekarang != StatusGestur.SIAP_CUBIT:
-                if self._cocokJendelaDoubleClick(posisiLayar, waktuMs):
-                    assert self._posisiKlikTerakhir is not None
-                    anchorSiap = self._posisiKlikTerakhir
-                    self._anchorCubit = anchorSiap
-                    self._posisiKursorTerakhir = anchorSiap
-                    perintahSiap = [PindahKursor(anchorSiap[0], anchorSiap[1])]
-                else:
-                    self._anchorCubit = (
-                        self._posisiKursorTerakhir if self._posisiKursorTerakhir is not None else posisiLayar
-                    )
-            return self._buatHasil(StatusGestur.SIAP_CUBIT, perintahSiap, rasioCubitKiri, rasioCubitKanan, waktuMs)
+        if rasioCubitKiri <= self._config.ambangPreCubit and _apakahCubitKiriValid(landmark, rasioAspek):
+            self._waktuMulaiKonfirmasiKlikKananMs = None
+            return self._masukAtauPertahankanSiapCubit(posisiLayar, waktuMs, rasioCubitKiri, rasioCubitKanan)
 
-        if rasioCubitKanan <= self._config.ambangKlikKananMasuk and (
-            rasioCubitKiri > self._config.ambangPreCubit or statusJari.telunjukLurus
+        if (
+            rasioCubitKanan <= self._config.ambangKlikKananMasuk
+            and rasioCubitKiri > max(self._config.ambangPreCubit, 0.45)
+            and statusJari.telunjukLurus
+            and _apakahTengahTerbukaUntukCubit(landmark, rasioAspek)
         ):
             self._anchorCubit = None
             self._waktuMulaiCubitMs = None
             self._waktuMulaiBadgeDoubleClickMs = None
-            return self._buatHasil(StatusGestur.CUBIT_KANAN, [KlikKanan()], rasioCubitKiri, rasioCubitKanan, waktuMs)
+            if self._waktuMulaiKonfirmasiKlikKananMs is None:
+                self._waktuMulaiKonfirmasiKlikKananMs = waktuMs
+            if (waktuMs - self._waktuMulaiKonfirmasiKlikKananMs) >= self._config.durasiKonfirmasiKlikKananMs:
+                self._waktuMulaiKonfirmasiKlikKananMs = None
+                return self._buatHasil(StatusGestur.CUBIT_KANAN, [KlikKanan()], rasioCubitKiri, rasioCubitKanan, waktuMs)
+            return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
+        self._waktuMulaiKonfirmasiKlikKananMs = None
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
         perintahGerak: list[PerintahAksi] = []

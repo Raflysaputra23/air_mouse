@@ -50,7 +50,10 @@ def _ambilKomponen(sumber: Any, nama: str) -> Any:
 def _buatKomponenBawaan(config: ConfigAplikasi) -> dict[str, Any]:
     mouse = KontrolMouseWin32()
     pathModel = pastikanModelTersedia(Path(config.pathModel))
-    pelacak = PelacakTangan(pathModel)
+    pelacak = PelacakTangan(
+        pathModel,
+        batasFrameLepasKunci=config.batasFrameLepasKunciTangan,
+    )
     kamera = KameraThread(
         indexKamera=config.indexKamera,
         lebar=config.lebarFrame,

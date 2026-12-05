@@ -9,14 +9,19 @@ def test_default_config_sesuai_spec():
     assert cfg.lebarFrame == 640
     assert cfg.tinggiFrame == 480
     assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.15, 0.25)
-    assert cfg.ambangPreCubit == 0.48
-    assert cfg.ambangCubitMasuk == 0.32
-    assert cfg.ambangCubitKeluar == 0.42
+    assert cfg.ambangPreCubit == 0.35
+    assert cfg.ambangCubitMasuk == 0.23
+    assert cfg.ambangCubitKeluar == 0.32
+    assert cfg.ambangKlikKananMasuk == 0.22
+    assert cfg.ambangKlikKananKeluar == 0.32
     assert cfg.durasiDragMs == 240
+    assert cfg.durasiKonfirmasiCubitMs == 45
+    assert cfg.durasiKonfirmasiKlikKananMs == 60
     assert cfg.jedaDoubleClickMs == 400
     assert cfg.radiusDoubleClickPx == 45
     assert cfg.durasiKepalPauseMs == 750
     assert cfg.cooldownPauseMs == 1000
+    assert cfg.batasFrameLepasKunciTangan == 5
     assert cfg.deadzoneScroll == 0.012
     assert cfg.sensitivitasScroll == 900.0
     assert cfg.invertScroll is False
@@ -70,8 +75,11 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
     kasusError = [
         {"areaAktif": {"marginAtas": 0.5, "marginBawah": 0.5}},
         {"areaAktif": {"marginKiri": -0.1}},
-        {"ambangCubitKeluar": 0.49, "ambangPreCubit": 0.48},
-        {"ambangKlikKananMasuk": 0.45, "ambangKlikKananKeluar": 0.42},
+        {"ambangCubitKeluar": 0.36, "ambangPreCubit": 0.35},
+        {"ambangKlikKananMasuk": 0.35, "ambangKlikKananKeluar": 0.32},
+        {"durasiKonfirmasiCubitMs": -1},
+        {"durasiKonfirmasiKlikKananMs": -5},
+        {"batasFrameLepasKunciTangan": 0},
         {"lebarFrame": 0},
         {"tinggiFrame": -10},
         {"lebarHud": 0},

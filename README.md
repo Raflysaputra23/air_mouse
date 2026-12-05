@@ -39,14 +39,14 @@ uv run air-mouse --tanpa-hud
 | Gestur | Posisi Tangan | Aksi Mouse |
 |---|---|---|
 | Gerak Kursor (`GERAK`) | Jari telunjuk lurus; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
-| Klik Kiri | Cubit cepat ujung jempol dan telunjuk, lepas `< 240 ms` | Klik kiri sekali |
+| Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 45 ms`), lepas `< 240 ms` | Klik kiri sekali |
 | Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
 | Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 240 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
-| Klik Kanan (`CUBIT_KANAN`) | Cubit ujung jempol dan jari tengah (telunjuk tidak mencubit) | Klik kanan satu kali per cubitan |
+| Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan satu kali per cubitan |
 | Scroll (`SCROLL`) | Telunjuk dan jari tengah lurus bersamaan, gerakkan naik atau turun | Menggulir halaman ke atas atau bawah |
 | Pause / Resume (`PAUSE`) | Kepalkan seluruh jari (telunjuk sampai kelingking terlipat) `>= 750 ms` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
 
-Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
+Aplikasi otomatis mengunci ke **1 tangan pertama** yang masuk frame; tangan kedua yang masuk akan diabaikan sampai tangan pertama keluar dari frame selama beberapa frame. Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
 
 ## Shortcut Keyboard
 
@@ -80,11 +80,19 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   },
   "minCutoff": 1.2,
   "beta": 0.04,
+  "ambangPreCubit": 0.35,
+  "ambangCubitMasuk": 0.23,
+  "ambangCubitKeluar": 0.32,
+  "ambangKlikKananMasuk": 0.22,
+  "ambangKlikKananKeluar": 0.32,
   "durasiDragMs": 240,
+  "durasiKonfirmasiCubitMs": 45,
+  "durasiKonfirmasiKlikKananMs": 60,
   "jedaDoubleClickMs": 400,
   "radiusDoubleClickPx": 45,
   "durasiKepalPauseMs": 750,
   "cooldownPauseMs": 1000,
+  "batasFrameLepasKunciTangan": 5,
   "deadzoneScroll": 0.012,
   "sensitivitasScroll": 900.0,
   "invertScroll": false,
