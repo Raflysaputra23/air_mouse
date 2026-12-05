@@ -33,6 +33,21 @@ JARI_KEPAL = StatusJari(
     tengahLurus=False,
     manisLurus=False,
     kelingkingLurus=False,
+    jempolLurus=False,
+)
+JARI_TELAPAK_TERBUKA = StatusJari(
+    telunjukLurus=True,
+    tengahLurus=True,
+    manisLurus=True,
+    kelingkingLurus=True,
+    jempolLurus=True,
+)
+JARI_EMPAT_TANPA_JEMPOL = StatusJari(
+    telunjukLurus=True,
+    tengahLurus=True,
+    manisLurus=True,
+    kelingkingLurus=True,
+    jempolLurus=False,
 )
 
 
@@ -175,7 +190,7 @@ def test_double_click_mengunci_posisi_klik_pertama():
     assert hasilLepasJauh.labelHud != "DBL-CLICK"
 
 
-def test_drag_dan_drop_kebal_kepal_pause_serta_safety_release():
+def test_drag_dan_drop_kebal_telapak_pause_serta_safety_release():
     mesin = MesinGestur(ConfigAplikasi())
 
     mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (200, 200), 50)
@@ -189,11 +204,11 @@ def test_drag_dan_drop_kebal_kepal_pause_serta_safety_release():
     assert hasilGeserDrag.status == StatusGestur.DRAG
     assert hasilGeserDrag.daftarPerintah == [PindahKursor(350, 260)]
 
-    # kepal lama saat DRAG tidak boleh memicu PAUSE
-    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_KEPAL), (360, 260), 500)
-    hasilKepalSaatDrag = mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_KEPAL), (380, 270), 1350)
-    assert hasilKepalSaatDrag.status == StatusGestur.DRAG
-    assert hasilKepalSaatDrag.daftarPerintah == [PindahKursor(380, 270)]
+    # telapak terbuka lama saat DRAG tidak boleh memicu PAUSE
+    mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TELAPAK_TERBUKA), (360, 260), 500)
+    hasilTelapakSaatDrag = mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TELAPAK_TERBUKA), (380, 270), 2200)
+    assert hasilTelapakSaatDrag.status == StatusGestur.DRAG
+    assert hasilTelapakSaatDrag.daftarPerintah == [PindahKursor(380, 270)]
 
     hasilDrop = mesin.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (380, 270), 1400)
     assert hasilDrop.status == StatusGestur.GERAK
@@ -353,31 +368,74 @@ def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     assert hasilInvert.daftarPerintah[0].deltaTick < 0
 
 
-def test_kepal_pause_resume_dan_toggle_manual_lepas_drag():
+def test_telapak_terbuka_pause_resume_1500ms_dan_kepal_tidak_pause():
     mesin = MesinGestur(ConfigAplikasi())
 
+    # menggenggam 2000 ms tidak boleh memicu PAUSE agar tangan rileks tidak pause sendiri
     mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (300, 300), 0)
-    hasilBelum = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (300, 300), 700)
-    assert hasilBelum.status != StatusGestur.PAUSE
+    hasilKepal = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (300, 300), 2000)
+    assert hasilKepal.status == StatusGestur.DIAM
+    assert hasilKepal.progresPause == 0.0
 
-    hasilPause = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (300, 300), 750)
+    # empat jari lurus tanpa jempol terbuka tidak boleh memicu PAUSE
+    mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_EMPAT_TANPA_JEMPOL), (300, 300), 2100)
+    hasilTanpaJempol = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_EMPAT_TANPA_JEMPOL), (300, 300), 4100)
+    assert hasilTanpaJempol.status == StatusGestur.DIAM
+    assert hasilTanpaJempol.progresPause == 0.0
+
+    # lima jari terbuka penuh: cek progres setengah jalan dan tepat 1500 ms masuk PAUSE
+    hasilAwal = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (300, 300), 5000)
+    assert hasilAwal.status == StatusGestur.DIAM
+    assert hasilAwal.progresPause == pytest.approx(0.0)
+
+    hasilSetengah = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (300, 300), 5750)
+    assert hasilSetengah.status == StatusGestur.DIAM
+    assert hasilSetengah.progresPause == pytest.approx(0.5)
+
+    hasilHampir = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (300, 300), 6499)
+    assert hasilHampir.status == StatusGestur.DIAM
+
+    hasilPause = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (300, 300), 6500)
     assert hasilPause.status == StatusGestur.PAUSE
     assert hasilPause.daftarPerintah == []
 
-    # saat PAUSE gerakan kursor, cubit, dan kepal sebelum cooldown berakhir diabaikan
-    hasilAbaikan = mesin.evaluasi(buatDataTangan(0.18, 0.80, JARI_TUNJUK), (700, 700), 900)
+    # tetap menahan telapak terbuka tanpa menurunkan tangan tidak boleh langsung resume
+    for waktuTahan in (6600, 8000, 9500):
+        hasilTahanTerus = mesin.evaluasi(
+            buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA),
+            (300, 300),
+            waktuTahan,
+        )
+        assert hasilTahanTerus.status == StatusGestur.PAUSE
+        assert hasilTahanTerus.progresPause == 0.0
+
+    # saat PAUSE gerakan telunjuk tetap diabaikan
+    hasilAbaikan = mesin.evaluasi(buatDataTangan(0.18, 0.80, JARI_TUNJUK), (700, 700), 9600)
     assert hasilAbaikan.status == StatusGestur.PAUSE
     assert hasilAbaikan.daftarPerintah == []
 
-    mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 950)
-    hasilDalamCooldown = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 1700)
-    assert hasilDalamCooldown.status == StatusGestur.PAUSE
+    # setelah jari diturunkan lalu buka telapak penuh lagi selama 1500 ms -> resume ke DIAM
+    hasilMulaiBuka = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (700, 700), 9700)
+    assert hasilMulaiBuka.status == StatusGestur.PAUSE
+    assert hasilMulaiBuka.progresPause == pytest.approx(0.0)
 
-    # setelah cooldown 1000 ms selesai (t >= 1750), kepal 750 ms mengaktifkan kembali ke DIAM sampai telunjuk terangkat
-    mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 1800)
-    hasilResume = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_KEPAL), (700, 700), 2550)
+    hasilProgresResume = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (700, 700), 10450)
+    assert hasilProgresResume.status == StatusGestur.PAUSE
+    assert hasilProgresResume.progresPause == pytest.approx(0.5)
+
+    hasilResume = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA), (700, 700), 11200)
     assert hasilResume.status == StatusGestur.DIAM
     assert hasilResume.daftarPerintah == []
+
+    # tetap menahan telapak terbuka setelah resume tidak boleh langsung pause lagi
+    for waktuSesudahResume in (12300, 14000):
+        hasilTetapAktif = mesin.evaluasi(
+            buatDataTangan(0.80, 0.80, JARI_TELAPAK_TERBUKA),
+            (700, 700),
+            waktuSesudahResume,
+        )
+        assert hasilTetapAktif.status == StatusGestur.DIAM
+        assert hasilTetapAktif.progresPause == 0.0
 
     # togglePauseManual saat DRAG harus mengembalikan LepasDrag dan masuk PAUSE
     mesinDrag = MesinGestur(ConfigAplikasi())

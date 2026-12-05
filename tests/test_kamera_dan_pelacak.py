@@ -26,13 +26,14 @@ def _buatLandmarkTangan(
     tengahLurus: bool = False,
     manisLurus: bool = False,
     kelingkingLurus: bool = False,
+    jempolLurus: bool = True,
 ) -> list[tuple[float, float, float]]:
     titik = [(0.5, 0.8, 0.0)] * 21
     titik[0] = (0.50, 0.80, 0.0)
     titik[1] = (0.42, 0.72, 0.0)
     titik[2] = (0.36, 0.65, 0.0)
-    titik[3] = (0.31, 0.58, 0.0)
-    titik[4] = (0.26, 0.52, 0.0)
+    titik[3] = (0.31, 0.58, 0.0) if jempolLurus else (0.38, 0.62, 0.0)
+    titik[4] = (0.26, 0.52, 0.0) if jempolLurus else (0.48, 0.61, 0.0)
 
     titik[5] = (0.44, 0.58, 0.0)
     titik[6] = (0.44, 0.45, 0.0)
@@ -320,12 +321,43 @@ def test_hitung_status_jari_lurus_dan_terlipat():
         kelingkingLurus=False,
     )
 
-    landmarkKepal = _buatLandmarkTangan()
+    landmarkTelapakTerbuka = _buatLandmarkTangan(
+        telunjukLurus=True,
+        tengahLurus=True,
+        manisLurus=True,
+        kelingkingLurus=True,
+        jempolLurus=True,
+    )
+    assert hitungStatusJari(landmarkTelapakTerbuka) == StatusJari(
+        telunjukLurus=True,
+        tengahLurus=True,
+        manisLurus=True,
+        kelingkingLurus=True,
+        jempolLurus=True,
+    )
+
+    landmarkEmpatTanpaJempol = _buatLandmarkTangan(
+        telunjukLurus=True,
+        tengahLurus=True,
+        manisLurus=True,
+        kelingkingLurus=True,
+        jempolLurus=False,
+    )
+    assert hitungStatusJari(landmarkEmpatTanpaJempol) == StatusJari(
+        telunjukLurus=True,
+        tengahLurus=True,
+        manisLurus=True,
+        kelingkingLurus=True,
+        jempolLurus=False,
+    )
+
+    landmarkKepal = _buatLandmarkTangan(jempolLurus=False)
     assert hitungStatusJari(landmarkKepal) == StatusJari(
         telunjukLurus=False,
         tengahLurus=False,
         manisLurus=False,
         kelingkingLurus=False,
+        jempolLurus=False,
     )
 
     landmarkPipBerimpit = list(landmarkTelunjuk)

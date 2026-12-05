@@ -19,7 +19,7 @@ def test_default_config_sesuai_spec():
     assert cfg.durasiKonfirmasiKlikKananMs == 60
     assert cfg.jedaDoubleClickMs == 400
     assert cfg.radiusDoubleClickPx == 45
-    assert cfg.durasiKepalPauseMs == 750
+    assert cfg.durasiPauseTelapakMs == 1500
     assert cfg.cooldownPauseMs == 1000
     assert cfg.batasFrameLepasKunciTangan == 5
     assert cfg.deadzoneScroll == 0.045
@@ -40,6 +40,21 @@ def test_muat_config_override_sebagian_json(tmp_path: Path):
     assert cfg.durasiDragMs == 300
     assert cfg.areaAktif.marginBawah == 0.30
     assert cfg.areaAktif.marginKiri == 0.18
+
+
+def test_muat_config_alias_durasi_kepal_pause_lama(tmp_path: Path):
+    fileAlias = tmp_path / "alias.json"
+    fileAlias.write_text(json.dumps({"durasiKepalPauseMs": 1800}), encoding="utf-8")
+    cfgAlias = muatConfig(fileAlias)
+    assert cfgAlias.durasiPauseTelapakMs == 1800
+
+    filePrioritas = tmp_path / "prioritas.json"
+    filePrioritas.write_text(
+        json.dumps({"durasiKepalPauseMs": 900, "durasiPauseTelapakMs": 1600}),
+        encoding="utf-8",
+    )
+    cfgPrioritas = muatConfig(filePrioritas)
+    assert cfgPrioritas.durasiPauseTelapakMs == 1600
 
 
 def test_muat_config_file_tidak_ada_pakai_default(tmp_path: Path):
@@ -80,6 +95,7 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"ambangKlikKananMasuk": 0.35, "ambangKlikKananKeluar": 0.32},
         {"durasiKonfirmasiCubitMs": -1},
         {"durasiKonfirmasiKlikKananMs": -5},
+        {"durasiPauseTelapakMs": -1},
         {"batasFrameLepasKunciTangan": 0},
         {"rentangScrollPenuh": 0},
         {"rentangScrollPenuh": -0.1},

@@ -39,13 +39,13 @@ uv run air-mouse --tanpa-hud
 | Gestur | Posisi Tangan | Aksi Mouse |
 |---|---|---|
 | Gerak Kursor (`GERAK`) | Hanya jari telunjuk lurus penuh; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
-| Diam (`DIAM`) | Posisi lain di luar gestur aktif (misal angkat jari tengah/manis/kelingking saja, telapak terbuka, atau setengah kepal) | Kursor ditahan diam agar tidak bergerak liar |
+| Diam (`DIAM`) | Posisi lain di luar gestur aktif (misal angkat jari tengah/manis/kelingking saja, telapak terbuka < 1.5 detik, mengepal, atau setengah kepal) | Kursor ditahan diam agar tidak bergerak liar |
 | Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 45 ms`), lepas `< 240 ms` | Klik kiri sekali |
 | Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
 | Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 240 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
 | Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan satu kali per cubitan |
 | Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (jadi titik netral), lalu geser sedikit dan tahan di atas/bawah titik netral | Scroll kontinu ke atas atau bawah sesuai jarak dari titik netral |
-| Pause / Resume (`PAUSE`) | Kepalkan seluruh jari (telunjuk sampai kelingking terlipat) `>= 750 ms` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
+| Pause / Resume (`PAUSE`) | Buka telapak tangan dengan seluruh jari lurus (jempol hingga kelingking terbuka) `>= 1.5 detik` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
 
 Aplikasi otomatis mengunci ke **1 tangan pertama** yang masuk frame; tangan kedua yang masuk akan diabaikan sampai tangan pertama keluar dari frame selama beberapa frame. Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
 
@@ -91,7 +91,7 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   "durasiKonfirmasiKlikKananMs": 60,
   "jedaDoubleClickMs": 400,
   "radiusDoubleClickPx": 45,
-  "durasiKepalPauseMs": 750,
+  "durasiPauseTelapakMs": 1500,
   "cooldownPauseMs": 1000,
   "batasFrameLepasKunciTangan": 5,
   "deadzoneScroll": 0.045,

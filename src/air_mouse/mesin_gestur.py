@@ -28,6 +28,7 @@ class StatusJari:
     tengahLurus: bool
     manisLurus: bool
     kelingkingLurus: bool
+    jempolLurus: bool = True
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,7 @@ class HasilEvaluasi:
     rasioCubitKanan: float | None
     anchorScrollY: float | None = None
     posisiScrollY: float | None = None
+    progresPause: float = 0.0
 
 
 def _jarak2D(
@@ -147,12 +149,13 @@ def _apakahTengahTerbukaUntukCubit(
     return jarakUjung > (jarakSendi * 1.02)
 
 
-def _apakahKepal(statusJari: StatusJari) -> bool:
+def _apakahTelapakTerbuka(statusJari: StatusJari) -> bool:
     return (
-        not statusJari.telunjukLurus
-        and not statusJari.tengahLurus
-        and not statusJari.manisLurus
-        and not statusJari.kelingkingLurus
+        statusJari.jempolLurus
+        and statusJari.telunjukLurus
+        and statusJari.tengahLurus
+        and statusJari.manisLurus
+        and statusJari.kelingkingLurus
     )
 
 
@@ -187,7 +190,8 @@ class MesinGestur:
         self._waktuScrollTerakhirMs: int | None = None
         self._akumulatorTickScroll: float = 0.0
         self._labelScrollAktif: str = "SCROLL"
-        self._waktuMulaiKepalMs: int | None = None
+        self._waktuMulaiTelapakPauseMs: int | None = None
+        self._wajibLepasTelapakPause: bool = False
         self._waktuTogglePauseTerakhirMs: int | None = None
         self._waktuMulaiKonfirmasiCubitKiriMs: int | None = None
         self._waktuMulaiKonfirmasiKlikKananMs: int | None = None
@@ -202,7 +206,8 @@ class MesinGestur:
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
         self._resetScroll()
-        self._waktuMulaiKepalMs = None
+        self._waktuMulaiTelapakPauseMs = None
+        self._wajibLepasTelapakPause = False
         self._waktuMulaiKonfirmasiCubitKiriMs = None
         self._waktuMulaiKonfirmasiKlikKananMs = None
         if resetRiwayatKlik:
@@ -215,13 +220,22 @@ class MesinGestur:
             return True
         return (waktuMs - self._waktuTogglePauseTerakhirMs) >= self._config.cooldownPauseMs
 
-    def _perbaruiTimerKepal(self, statusJari: StatusJari, waktuMs: int) -> bool:
-        if not _apakahKepal(statusJari) or not self._melewatiCooldownPause(waktuMs):
-            self._waktuMulaiKepalMs = None
-            return False
-        if self._waktuMulaiKepalMs is None:
-            self._waktuMulaiKepalMs = waktuMs
-        return (waktuMs - self._waktuMulaiKepalMs) >= self._config.durasiKepalPauseMs
+    def _perbaruiTimerTelapakPause(self, statusJari: StatusJari, waktuMs: int) -> tuple[bool, float]:
+        if not _apakahTelapakTerbuka(statusJari):
+            self._waktuMulaiTelapakPauseMs = None
+            self._wajibLepasTelapakPause = False
+            return (False, 0.0)
+        if self._wajibLepasTelapakPause or not self._melewatiCooldownPause(waktuMs):
+            self._waktuMulaiTelapakPauseMs = None
+            return (False, 0.0)
+        if self._waktuMulaiTelapakPauseMs is None:
+            self._waktuMulaiTelapakPauseMs = waktuMs
+        durasiMs = max(0, waktuMs - self._waktuMulaiTelapakPauseMs)
+        targetMs = self._config.durasiPauseTelapakMs
+        if targetMs <= 0:
+            return (True, 1.0)
+        progres = min(1.0, durasiMs / targetMs)
+        return (durasiMs >= targetMs, progres)
 
     def _cocokJendelaDoubleClick(self, posisiLayar: tuple[int, int] | None, waktuMs: int) -> bool:
         if posisiLayar is None or self._waktuKlikTerakhirMs is None or self._posisiKlikTerakhir is None:
@@ -251,6 +265,7 @@ class MesinGestur:
         waktuMs: int,
         anchorScrollY: float | None = None,
         posisiScrollY: float | None = None,
+        progresPause: float = 0.0,
     ) -> HasilEvaluasi:
         # pastikan seluruh state scroll di-reset setiap keluar dari state SCROLL
         if status != StatusGestur.SCROLL:
@@ -264,13 +279,15 @@ class MesinGestur:
             rasioCubitKanan=rasioCubitKanan,
             anchorScrollY=anchorScrollY,
             posisiScrollY=posisiScrollY,
+            progresPause=progresPause,
         )
 
     def togglePauseManual(self, waktuMs: int) -> list[PerintahAksi]:
         if self._statusSekarang == StatusGestur.PAUSE:
             self._statusSekarang = StatusGestur.TIDAK_ADA_TANGAN
             self._waktuTogglePauseTerakhirMs = waktuMs
-            self._waktuMulaiKepalMs = None
+            self._waktuMulaiTelapakPauseMs = None
+            self._wajibLepasTelapakPause = False
             return []
 
         daftarPerintah: list[PerintahAksi] = (
@@ -321,16 +338,27 @@ class MesinGestur:
             rasioCubitKanan = None
 
         if self._statusSekarang == StatusGestur.PAUSE:
+            progresPause = 0.0
             if dataValid:
                 assert dataTangan is not None
-                if self._perbaruiTimerKepal(dataTangan.statusJari, waktuMs):
-                    self._waktuMulaiKepalMs = None
+                terpicuResume, progresPause = self._perbaruiTimerTelapakPause(dataTangan.statusJari, waktuMs)
+                if terpicuResume:
+                    self._waktuMulaiTelapakPauseMs = None
+                    self._wajibLepasTelapakPause = True
                     self._waktuTogglePauseTerakhirMs = waktuMs
                     self._posisiKursorTerakhir = posisiLayar
                     return self._buatHasil(StatusGestur.DIAM, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             else:
-                self._waktuMulaiKepalMs = None
-            return self._buatHasil(StatusGestur.PAUSE, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+                self._waktuMulaiTelapakPauseMs = None
+                self._wajibLepasTelapakPause = False
+            return self._buatHasil(
+                StatusGestur.PAUSE,
+                [],
+                rasioCubitKiri,
+                rasioCubitKanan,
+                waktuMs,
+                progresPause=progresPause,
+            )
 
         if not dataValid:
             perintah: list[PerintahAksi] = (
@@ -346,9 +374,10 @@ class MesinGestur:
         statusJari = dataTangan.statusJari
         landmark = dataTangan.titikLandmark
 
-        # DRAG kebal terhadap kepal-pause agar drag lama tidak terputus
+        # DRAG kebal terhadap telapak-pause agar drag lama tidak terputus
         if self._statusSekarang == StatusGestur.DRAG:
-            self._waktuMulaiKepalMs = None
+            self._waktuMulaiTelapakPauseMs = None
+            self._wajibLepasTelapakPause = False
             if rasioCubitKiri >= self._config.ambangCubitKeluar:
                 self._anchorCubit = None
                 self._waktuMulaiCubitMs = None
@@ -361,7 +390,8 @@ class MesinGestur:
             return self._buatHasil(StatusGestur.DRAG, perintahDrag, rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         if self._statusSekarang == StatusGestur.CUBIT_KIRI_TAHAN:
-            self._waktuMulaiKepalMs = None
+            self._waktuMulaiTelapakPauseMs = None
+            self._wajibLepasTelapakPause = False
             if rasioCubitKiri >= self._config.ambangCubitKeluar:
                 anchorKlik = self._anchorCubit if self._anchorCubit is not None else posisiLayar
                 # cek double click sebelum memperbarui posisi dan waktu klik terakhir
@@ -392,14 +422,17 @@ class MesinGestur:
             return self._buatHasil(StatusGestur.CUBIT_KIRI_TAHAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
         if self._statusSekarang == StatusGestur.CUBIT_KANAN:
-            self._waktuMulaiKepalMs = None
+            self._waktuMulaiTelapakPauseMs = None
+            self._wajibLepasTelapakPause = False
             if rasioCubitKanan >= self._config.ambangKlikKananKeluar:
                 statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
                 return self._buatHasil(statusBerikut, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             return self._buatHasil(StatusGestur.CUBIT_KANAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
-        if self._perbaruiTimerKepal(statusJari, waktuMs):
+        terpicuPause, progresPause = self._perbaruiTimerTelapakPause(statusJari, waktuMs)
+        if terpicuPause:
             self._resetStateAktif(resetRiwayatKlik=True)
+            self._wajibLepasTelapakPause = True
             self._waktuTogglePauseTerakhirMs = waktuMs
             return self._buatHasil(StatusGestur.PAUSE, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
@@ -548,4 +581,11 @@ class MesinGestur:
                 self._posisiKursorTerakhir = posisiLayar
                 perintahGerak = [PindahKursor(posisiLayar[0], posisiLayar[1])]
             return self._buatHasil(StatusGestur.GERAK, perintahGerak, rasioCubitKiri, rasioCubitKanan, waktuMs)
-        return self._buatHasil(StatusGestur.DIAM, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
+        return self._buatHasil(
+            StatusGestur.DIAM,
+            [],
+            rasioCubitKiri,
+            rasioCubitKanan,
+            waktuMs,
+            progresPause=progresPause,
+        )

@@ -21,6 +21,8 @@ URL_MODEL_RESMI: str = (
 _RASIO_JARI_LURUS = 1.18
 _RASIO_TIP_TERHADAP_DIP = 1.02
 _COS_MIN_LURUS_PIP = 0.65
+_RASIO_JEMPOL_JAUH_TELUNJUK = 0.25
+_COS_MIN_JEMPOL_LURUS = 0.25
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 
@@ -113,6 +115,63 @@ def _apakahJariLurus(
     return cosSudut >= _COS_MIN_LURUS_PIP
 
 
+def _apakahJempolLurus(
+    sendiMcp: Any,
+    sendiIp: Any,
+    ujungJempol: Any,
+    sendiTelunjukMcp: Any,
+    sendiKelingkingMcp: Any,
+    skalaTelapak: float,
+    rasioAspek: float = 1.0,
+) -> bool:
+    titikMcp = _ambilKoordinatTitik(sendiMcp)
+    titikIp = _ambilKoordinatTitik(sendiIp)
+    titikTip = _ambilKoordinatTitik(ujungJempol)
+    titikTelunjukMcp = _ambilKoordinatTitik(sendiTelunjukMcp)
+    titikKelingkingMcp = _ambilKoordinatTitik(sendiKelingkingMcp)
+    if (
+        titikMcp is None
+        or titikIp is None
+        or titikTip is None
+        or titikTelunjukMcp is None
+        or titikKelingkingMcp is None
+    ):
+        return False
+
+    for titik in (titikMcp, titikIp, titikTip, titikTelunjukMcp, titikKelingkingMcp):
+        if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
+            return False
+
+    if not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
+        return False
+
+    jarakTipKeKelingking = _jarak2DAspek(titikTip, titikKelingkingMcp, rasioAspek)
+    jarakIpKeKelingking = _jarak2DAspek(titikIp, titikKelingkingMcp, rasioAspek)
+    jarakTipKeTelunjuk = _jarak2DAspek(titikTip, titikTelunjukMcp, rasioAspek)
+    if not (
+        math.isfinite(jarakTipKeKelingking)
+        and math.isfinite(jarakIpKeKelingking)
+        and math.isfinite(jarakTipKeTelunjuk)
+    ):
+        return False
+    if jarakTipKeKelingking <= (jarakIpKeKelingking * _RASIO_TIP_TERHADAP_DIP):
+        return False
+    if jarakTipKeTelunjuk <= (skalaTelapak * _RASIO_JEMPOL_JAUH_TELUNJUK):
+        return False
+
+    # pastikan ruas jempol tidak tertekuk ke arah telapak
+    v1x = (titikIp[0] - titikMcp[0]) * rasioAspek
+    v1y = titikIp[1] - titikMcp[1]
+    v2x = (titikTip[0] - titikIp[0]) * rasioAspek
+    v2y = titikTip[1] - titikIp[1]
+    panjang1 = math.hypot(v1x, v1y)
+    panjang2 = math.hypot(v2x, v2y)
+    if panjang1 <= _BATAS_JARAK_PIP_MIN or panjang2 <= _BATAS_JARAK_PIP_MIN:
+        return False
+    cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
+    return cosSudut >= _COS_MIN_JEMPOL_LURUS
+
+
 def pastikanModelTersedia(
     pathModel: Path,
     unduhFn: Callable[[str, Path], Any] | None = None,
@@ -156,9 +215,24 @@ def hitungStatusJari(
             tengahLurus=False,
             manisLurus=False,
             kelingkingLurus=False,
+            jempolLurus=False,
         )
 
     pergelangan = titikLandmark[0]
+    titikPergelangan = _ambilKoordinatTitik(pergelangan)
+    titikTengahMcp = _ambilKoordinatTitik(titikLandmark[9])
+    if (
+        titikPergelangan is not None
+        and titikTengahMcp is not None
+        and math.isfinite(titikPergelangan[0])
+        and math.isfinite(titikPergelangan[1])
+        and math.isfinite(titikTengahMcp[0])
+        and math.isfinite(titikTengahMcp[1])
+    ):
+        skalaTelapak = _jarak2DAspek(titikTengahMcp, titikPergelangan, rasioAspek)
+    else:
+        skalaTelapak = 0.0
+
     return StatusJari(
         telunjukLurus=_apakahJariLurus(
             pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek
@@ -171,6 +245,15 @@ def hitungStatusJari(
         ),
         kelingkingLurus=_apakahJariLurus(
             pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek
+        ),
+        jempolLurus=_apakahJempolLurus(
+            titikLandmark[2],
+            titikLandmark[3],
+            titikLandmark[4],
+            titikLandmark[5],
+            titikLandmark[17],
+            skalaTelapak,
+            rasioAspek,
         ),
     )
 

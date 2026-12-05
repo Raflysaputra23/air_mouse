@@ -229,6 +229,18 @@ class TampilanHud:
             cv2.LINE_AA,
         )
 
+        # bilah progres penahanan telapak terbuka menuju PAUSE/RESUME
+        if 0.0 < hasil.progresPause <= 1.0:
+            lebarProgres = max(1, min(lebarHud, int(round(lebarHud * hasil.progresPause))))
+            warnaProgres = (80, 230, 120) if hasil.status == StatusGestur.PAUSE else (0, 225, 255)
+            cv2.rectangle(
+                kanvas,
+                (0, _TINGGI_BAR_ATAS - 3),
+                (lebarProgres, _TINGGI_BAR_ATAS),
+                warnaProgres,
+                -1,
+            )
+
         teksLegenda = "[F8] Pause  [F9] Hide  [F10] Quit"
         skalaLegenda = 0.41
         (lebarLegenda, tinggiLegenda), _ = cv2.getTextSize(teksLegenda, font, skalaLegenda, 1)

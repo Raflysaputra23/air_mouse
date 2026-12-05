@@ -62,7 +62,7 @@ class ConfigAplikasi:
     durasiKonfirmasiKlikKananMs: int = 60
     jedaDoubleClickMs: int = 400
     radiusDoubleClickPx: int = 45
-    durasiKepalPauseMs: int = 750
+    durasiPauseTelapakMs: int = 1500
     cooldownPauseMs: int = 1000
     batasFrameLepasKunciTangan: int = 5
     deadzoneScroll: float = 0.045
@@ -88,7 +88,7 @@ class ConfigAplikasi:
             "durasiKonfirmasiKlikKananMs",
             "jedaDoubleClickMs",
             "radiusDoubleClickPx",
-            "durasiKepalPauseMs",
+            "durasiPauseTelapakMs",
             "cooldownPauseMs",
             "batasFrameLepasKunciTangan",
             "lebarHud",
@@ -145,7 +145,7 @@ class ConfigAplikasi:
             or self.durasiKonfirmasiKlikKananMs < 0
             or self.jedaDoubleClickMs < 0
             or self.radiusDoubleClickPx < 0
-            or self.durasiKepalPauseMs < 0
+            or self.durasiPauseTelapakMs < 0
             or self.cooldownPauseMs < 0
         ):
             raise ValueError("Durasi dan radius gestur tidak boleh negatif")
@@ -184,6 +184,9 @@ def muatConfig(pathConfig: Path | None = None) -> ConfigAplikasi:
             if kunci in namaFieldArea
         }
         areaAktif = AreaAktif(**dataAreaValid)
+
+    if "durasiKepalPauseMs" in dataJson and "durasiPauseTelapakMs" not in dataJson:
+        dataJson["durasiPauseTelapakMs"] = dataJson["durasiKepalPauseMs"]
 
     # abaikan key tak dikenal agar kompatibel dengan versi config berbeda
     namaFieldConfig = {itemField.name for itemField in fields(ConfigAplikasi)} - {"areaAktif"}
