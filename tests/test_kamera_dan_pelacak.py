@@ -432,6 +432,13 @@ def test_ekstrak_data_tangan_guard_skala_kecil():
     assert dataTangan.statusJari == StatusJari(True, False, False, False)
     assert dataTangan.waktuMs == 250
 
+    # saat tangan agak miring ke depan, lebar telapak (5->17) menjaga skalaTelapak tetap realistis
+    landmarkMiringDepan = _buatLandmarkTangan(telunjukLurus=True)
+    landmarkMiringDepan[9] = (0.50, 0.72, -0.08)
+    dataMiring = ekstrakDataTangan(landmarkMiringDepan, waktuMs=260)
+    assert dataMiring is not None
+    assert dataMiring.skalaTelapak > 0.18
+
 
 class _FakeDetector:
     def __init__(self, hasilLandmark: list[list[SimpleNamespace]] | None = None) -> None:

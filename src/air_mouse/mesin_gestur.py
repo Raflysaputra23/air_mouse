@@ -169,12 +169,12 @@ def _apakahCubitKiriValid(
     # pastikan jempol menuju ujung telunjuk dan ujung telunjuk tidak terlipat ke dalam telapak
     jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
     jarakSendi = _jarak2D(landmark[4], landmark[6], rasioAspek)
-    if jarakUjung > (jarakSendi * 1.05):
+    if jarakUjung > (jarakSendi * 1.15):
         return False
     jarakTipKeWrist = _jarak2D(landmark[8], landmark[0], rasioAspek)
     jarakMcpKeWrist = _jarak2D(landmark[5], landmark[0], rasioAspek)
     jarakPipKeWrist = _jarak2D(landmark[6], landmark[0], rasioAspek)
-    return jarakTipKeWrist > (jarakMcpKeWrist * 1.05) and jarakTipKeWrist >= (jarakPipKeWrist * 0.90)
+    return jarakTipKeWrist > (jarakMcpKeWrist * 0.82) and jarakTipKeWrist >= (jarakPipKeWrist * 0.65)
 
 
 def _apakahPosturDragValid(
@@ -188,7 +188,7 @@ def _apakahPosturDragValid(
         return False
     jarakTipKeWrist = _jarak2D(landmark[8], landmark[0], rasioAspek)
     jarakMcpKeWrist = _jarak2D(landmark[5], landmark[0], rasioAspek)
-    return jarakTipKeWrist > jarakMcpKeWrist
+    return jarakTipKeWrist > (jarakMcpKeWrist * 0.82)
 
 
 def _apakahTengahTerbukaUntukCubit(
@@ -689,15 +689,22 @@ class MesinGestur:
             self._waktuTogglePauseTerakhirMs = waktuMs
             return self._buatHasil(StatusGestur.PAUSE, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
-        cubitKiriTerpenuhi = (
+        cubitKiriTerpenuhi = _apakahCubitKiriValid(landmark, rasioAspek) and (
             rasioCubitKiri <= self._config.ambangCubitMasuk
-            and _apakahCubitKiriValid(landmark, rasioAspek)
+            or (
+                self._waktuMulaiKonfirmasiCubitKiriMs is not None
+                and rasioCubitKiri < self._config.ambangCubitKeluar
+            )
         )
         if cubitKiriTerpenuhi:
             self._waktuMulaiKonfirmasiKlikKananMs = None
+            konfirmasiCepat = self._waktuMulaiKonfirmasiCubitKiriMs is None and (
+                self._statusSekarang == StatusGestur.SIAP_CUBIT
+                or self._waktuMulaiFreezeMenutupMs is not None
+            )
             if self._waktuMulaiKonfirmasiCubitKiriMs is None:
                 self._waktuMulaiKonfirmasiCubitKiriMs = waktuMs
-            if (waktuMs - self._waktuMulaiKonfirmasiCubitKiriMs) >= self._config.durasiKonfirmasiCubitMs:
+            if konfirmasiCepat or (waktuMs - self._waktuMulaiKonfirmasiCubitKiriMs) >= self._config.durasiKonfirmasiCubitMs:
                 self._waktuMulaiKonfirmasiCubitKiriMs = None
                 perintahCubit: list[PerintahAksi] = []
                 if self._statusSekarang == StatusGestur.SIAP_CUBIT:

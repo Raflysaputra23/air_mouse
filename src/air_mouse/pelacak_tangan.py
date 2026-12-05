@@ -527,9 +527,11 @@ def ekstrakDataTangan(
             return None
         daftarTitik.append((x, y, z))
 
-    skalaTelapak = _jarak2DAspek(daftarTitik[9], daftarTitik[0], rasioFloat)
-    if not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
+    jarakPergelanganTengah = _jarak2DAspek(daftarTitik[9], daftarTitik[0], rasioFloat)
+    if not math.isfinite(jarakPergelanganTengah) or jarakPergelanganTengah <= _BATAS_SKALA_TELAPAK_MIN:
         return None
+    lebarTelapak = _jarak2DAspek(daftarTitik[5], daftarTitik[17], rasioFloat)
+    skalaTelapak = max(jarakPergelanganTengah, lebarTelapak) if math.isfinite(lebarTelapak) else jarakPergelanganTengah
 
     statusJari = hitungStatusJari(daftarTitik, rasioFloat)
     return DataTangan(

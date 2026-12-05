@@ -40,9 +40,9 @@ uv run air-mouse --tanpa-hud
 |---|---|---|
 | Gerak Kursor (`GERAK`) | Hanya jari telunjuk lurus penuh; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
 | Diam (`DIAM`) | Posisi lain di luar gestur aktif (misal angkat jari tengah/manis/kelingking saja, telapak terbuka < 1.5 detik, mengepal, atau setengah kepal) | Kursor ditahan diam agar tidak bergerak liar |
-| Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 45 ms`), lepas `< 240 ms` | Klik kiri sekali (kursor otomatis ditahan dan ditarik ke titik bidik tepat sebelum jari turun mencubit) |
+| Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 20 ms`), lepas `< 360 ms` | Klik kiri sekali (kursor otomatis ditahan dan ditarik ke titik bidik tepat sebelum jari turun mencubit) |
 | Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
-| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 240 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
+| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 360 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
 | Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan satu kali per cubitan |
 | Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (jadi titik netral), lalu geser sedikit dan tahan di atas/bawah titik netral | Scroll kontinu ke atas atau bawah sesuai jarak dari titik netral |
 | Pause / Resume (`PAUSE`) | Angkat telapak tangan tegak ke atas dengan seluruh 5 jari lurus terbuka `>= 1.5 detik` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
@@ -81,15 +81,15 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   },
   "minCutoff": 1.2,
   "beta": 0.04,
-  "ambangPreCubit": 0.26,
-  "ambangCubitMasuk": 0.19,
-  "ambangCubitKeluar": 0.25,
-  "ambangDragKeluar": 0.29,
+  "ambangPreCubit": 0.29,
+  "ambangCubitMasuk": 0.23,
+  "ambangCubitKeluar": 0.28,
+  "ambangDragKeluar": 0.31,
   "ambangKlikKananMasuk": 0.22,
   "ambangKlikKananKeluar": 0.32,
-  "durasiDragMs": 240,
+  "durasiDragMs": 360,
   "durasiKonfirmasiLepasDragMs": 40,
-  "durasiKonfirmasiCubitMs": 45,
+  "durasiKonfirmasiCubitMs": 20,
   "durasiKonfirmasiKlikKananMs": 60,
   "jedaDoubleClickMs": 400,
   "radiusDoubleClickPx": 45,

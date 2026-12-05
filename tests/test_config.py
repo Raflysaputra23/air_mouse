@@ -9,15 +9,15 @@ def test_default_config_sesuai_spec():
     assert cfg.lebarFrame == 640
     assert cfg.tinggiFrame == 480
     assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.15, 0.25)
-    assert cfg.ambangPreCubit == 0.26
-    assert cfg.ambangCubitMasuk == 0.19
-    assert cfg.ambangCubitKeluar == 0.25
-    assert cfg.ambangDragKeluar == 0.29
+    assert cfg.ambangPreCubit == 0.29
+    assert cfg.ambangCubitMasuk == 0.23
+    assert cfg.ambangCubitKeluar == 0.28
+    assert cfg.ambangDragKeluar == 0.31
     assert cfg.ambangKlikKananMasuk == 0.22
     assert cfg.ambangKlikKananKeluar == 0.32
-    assert cfg.durasiDragMs == 240
+    assert cfg.durasiDragMs == 360
     assert cfg.durasiKonfirmasiLepasDragMs == 40
-    assert cfg.durasiKonfirmasiCubitMs == 45
+    assert cfg.durasiKonfirmasiCubitMs == 20
     assert cfg.durasiKonfirmasiKlikKananMs == 60
     assert cfg.jedaDoubleClickMs == 400
     assert cfg.radiusDoubleClickPx == 45
