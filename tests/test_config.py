@@ -1,0 +1,90 @@
+from pathlib import Path
+import json
+import pytest
+from air_mouse.config import AreaAktif, ConfigAplikasi, muatConfig
+
+
+def test_default_config_sesuai_spec():
+    cfg = muatConfig(None)
+    assert cfg.lebarFrame == 640
+    assert cfg.tinggiFrame == 480
+    assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.15, 0.25)
+    assert cfg.ambangPreCubit == 0.48
+    assert cfg.ambangCubitMasuk == 0.32
+    assert cfg.ambangCubitKeluar == 0.42
+    assert cfg.durasiDragMs == 240
+    assert cfg.jedaDoubleClickMs == 400
+    assert cfg.radiusDoubleClickPx == 45
+    assert cfg.durasiKepalPauseMs == 750
+    assert cfg.cooldownPauseMs == 1000
+    assert cfg.deadzoneScroll == 0.012
+    assert cfg.sensitivitasScroll == 900.0
+    assert cfg.invertScroll is False
+
+
+def test_muat_config_override_sebagian_json(tmp_path: Path):
+    fileJson = tmp_path / "config.json"
+    fileJson.write_text(json.dumps({
+        "invertScroll": True,
+        "durasiDragMs": 300,
+        "areaAktif": {"marginBawah": 0.30},
+    }), encoding="utf-8")
+    cfg = muatConfig(fileJson)
+    assert cfg.invertScroll is True
+    assert cfg.durasiDragMs == 300
+    assert cfg.areaAktif.marginBawah == 0.30
+    assert cfg.areaAktif.marginKiri == 0.18
+
+
+def test_muat_config_file_tidak_ada_pakai_default(tmp_path: Path):
+    cfg = muatConfig(tmp_path / "tidak_ada.json")
+    assert cfg == ConfigAplikasi()
+
+
+def test_validasi_config_rusak_dan_margin_tidak_valid(tmp_path: Path):
+    fileRusak = tmp_path / "rusak.json"
+    fileRusak.write_text("{bukan json", encoding="utf-8")
+    with pytest.raises(ValueError):
+        muatConfig(fileRusak)
+
+    fileMargin = tmp_path / "margin.json"
+    fileMargin.write_text(json.dumps({"areaAktif": {"marginKiri": 0.6, "marginKanan": 0.5}}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        muatConfig(fileMargin)
+
+    fileHisteresis = tmp_path / "histeresis.json"
+    fileHisteresis.write_text(json.dumps({"ambangCubitMasuk": 0.5, "ambangCubitKeluar": 0.4}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        muatConfig(fileHisteresis)
+
+
+def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
+    fileKeyAsing = tmp_path / "asing.json"
+    fileKeyAsing.write_text(json.dumps({
+        "keyTidakDikenal": 123,
+        "areaAktif": {"keyAsingArea": True, "marginKiri": 0.20},
+    }), encoding="utf-8")
+    cfg = muatConfig(fileKeyAsing)
+    assert cfg.areaAktif.marginKiri == 0.20
+
+    kasusError = [
+        {"areaAktif": {"marginAtas": 0.5, "marginBawah": 0.5}},
+        {"areaAktif": {"marginKiri": -0.1}},
+        {"ambangCubitKeluar": 0.49, "ambangPreCubit": 0.48},
+        {"ambangKlikKananMasuk": 0.45, "ambangKlikKananKeluar": 0.42},
+        {"lebarFrame": 0},
+        {"tinggiFrame": -10},
+        {"lebarHud": 0},
+        {"tinggiHud": -1},
+        {"targetFps": 0},
+        {"areaAktif": "bukan_dict"},
+        {"lebarFrame": "640"},
+        {"lebarFrame": True},
+        {"invertScroll": "ya"},
+        [1, 2, 3],
+    ]
+    for indeks, isiJson in enumerate(kasusError):
+        fileKasus = tmp_path / f"kasus_{indeks}.json"
+        fileKasus.write_text(json.dumps(isiJson), encoding="utf-8")
+        with pytest.raises(ValueError):
+            muatConfig(fileKasus)

@@ -1,0 +1,183 @@
+from dataclasses import dataclass, fields
+import json
+import math
+from pathlib import Path
+
+
+def _validasiAngka(namaField: str, nilaiField: object, wajibInt: bool = False) -> None:
+    if isinstance(nilaiField, bool):
+        raise ValueError(f"{namaField} harus berupa angka, bukan boolean")
+    if wajibInt:
+        if not isinstance(nilaiField, int):
+            raise ValueError(f"{namaField} harus berupa bilangan bulat")
+        return
+    if not isinstance(nilaiField, (int, float)) or not math.isfinite(nilaiField):
+        raise ValueError(f"{namaField} harus berupa angka valid")
+
+
+@dataclass(frozen=True)
+class AreaAktif:
+    marginKiri: float = 0.18
+    marginKanan: float = 0.18
+    marginAtas: float = 0.15
+    marginBawah: float = 0.25
+
+    def __post_init__(self) -> None:
+        daftarMargin = (
+            ("marginKiri", self.marginKiri),
+            ("marginKanan", self.marginKanan),
+            ("marginAtas", self.marginAtas),
+            ("marginBawah", self.marginBawah),
+        )
+        for namaMargin, nilaiMargin in daftarMargin:
+            _validasiAngka(namaMargin, nilaiMargin)
+            if nilaiMargin < 0.0:
+                raise ValueError(f"{namaMargin} tidak boleh negatif")
+
+        # pastikan area aktif tidak terbalik atau nol
+        if self.marginKiri + self.marginKanan >= 1.0:
+            raise ValueError("Jumlah marginKiri dan marginKanan harus kurang dari 1.0")
+        if self.marginAtas + self.marginBawah >= 1.0:
+            raise ValueError("Jumlah marginAtas dan marginBawah harus kurang dari 1.0")
+
+
+@dataclass(frozen=True)
+class ConfigAplikasi:
+    indexKamera: int = 0
+    lebarFrame: int = 640
+    tinggiFrame: int = 480
+    targetFps: int = 30
+    mirrorHorizontal: bool = True
+    areaAktif: AreaAktif = AreaAktif()
+    minCutoff: float = 1.2
+    beta: float = 0.04
+    dCutoff: float = 1.0
+    ambangPreCubit: float = 0.48
+    ambangCubitMasuk: float = 0.32
+    ambangCubitKeluar: float = 0.42
+    ambangKlikKananMasuk: float = 0.32
+    ambangKlikKananKeluar: float = 0.42
+    durasiDragMs: int = 240
+    jedaDoubleClickMs: int = 400
+    radiusDoubleClickPx: int = 45
+    durasiKepalPauseMs: int = 750
+    cooldownPauseMs: int = 1000
+    deadzoneScroll: float = 0.012
+    sensitivitasScroll: float = 900.0
+    invertScroll: bool = False
+    lebarHud: int = 360
+    tinggiHud: int = 270
+    tampilHudAwal: bool = True
+    pathModel: str = "models/hand_landmarker.task"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.areaAktif, AreaAktif):
+            raise ValueError("areaAktif harus berupa instance AreaAktif")
+
+        fieldInt = (
+            "indexKamera",
+            "lebarFrame",
+            "tinggiFrame",
+            "targetFps",
+            "durasiDragMs",
+            "jedaDoubleClickMs",
+            "radiusDoubleClickPx",
+            "durasiKepalPauseMs",
+            "cooldownPauseMs",
+            "lebarHud",
+            "tinggiHud",
+        )
+        for namaField in fieldInt:
+            _validasiAngka(namaField, getattr(self, namaField), wajibInt=True)
+
+        fieldFloat = (
+            "minCutoff",
+            "beta",
+            "dCutoff",
+            "ambangPreCubit",
+            "ambangCubitMasuk",
+            "ambangCubitKeluar",
+            "ambangKlikKananMasuk",
+            "ambangKlikKananKeluar",
+            "deadzoneScroll",
+            "sensitivitasScroll",
+        )
+        for namaField in fieldFloat:
+            _validasiAngka(namaField, getattr(self, namaField))
+
+        for namaField in ("mirrorHorizontal", "invertScroll", "tampilHudAwal"):
+            if not isinstance(getattr(self, namaField), bool):
+                raise ValueError(f"{namaField} harus berupa boolean")
+
+        if not isinstance(self.pathModel, str) or not self.pathModel.strip():
+            raise ValueError("pathModel harus berupa teks path yang tidak kosong")
+
+        if self.indexKamera < 0:
+            raise ValueError("indexKamera tidak boleh negatif")
+        if self.lebarFrame <= 0 or self.tinggiFrame <= 0 or self.targetFps <= 0:
+            raise ValueError("Dimensi kamera dan targetFps harus lebih besar dari 0")
+        if self.lebarHud <= 0 or self.tinggiHud <= 0:
+            raise ValueError("Dimensi HUD harus lebih besar dari 0")
+
+        # validasi histeresis gestur agar state machine tidak berosilasi
+        if not (0.0 < self.ambangCubitMasuk < self.ambangCubitKeluar <= self.ambangPreCubit):
+            raise ValueError(
+                "Harus memenuhi 0 < ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit"
+            )
+        if not (0.0 < self.ambangKlikKananMasuk < self.ambangKlikKananKeluar):
+            raise ValueError(
+                "Harus memenuhi 0 < ambangKlikKananMasuk < ambangKlikKananKeluar"
+            )
+
+        if self.minCutoff <= 0.0 or self.dCutoff <= 0.0 or self.beta < 0.0:
+            raise ValueError("Parameter One-Euro Filter tidak valid")
+        if (
+            self.durasiDragMs < 0
+            or self.jedaDoubleClickMs < 0
+            or self.radiusDoubleClickPx < 0
+            or self.durasiKepalPauseMs < 0
+            or self.cooldownPauseMs < 0
+        ):
+            raise ValueError("Durasi dan radius gestur tidak boleh negatif")
+        if self.deadzoneScroll < 0.0 or self.sensitivitasScroll <= 0.0:
+            raise ValueError("Parameter scroll tidak valid")
+
+
+def muatConfig(pathConfig: Path | None = None) -> ConfigAplikasi:
+    if pathConfig is None:
+        return ConfigAplikasi()
+
+    pathTarget = Path(pathConfig)
+    if not pathTarget.exists():
+        return ConfigAplikasi()
+
+    try:
+        teksJson = pathTarget.read_text(encoding="utf-8")
+        dataJson = json.loads(teksJson)
+    except json.JSONDecodeError as err:
+        raise ValueError(f"File konfigurasi JSON rusak: {err}") from err
+
+    if not isinstance(dataJson, dict):
+        raise ValueError("Isi file konfigurasi harus berupa objek JSON")
+
+    areaAktif = AreaAktif()
+    if "areaAktif" in dataJson:
+        dataAreaMentah = dataJson["areaAktif"]
+        if not isinstance(dataAreaMentah, dict):
+            raise ValueError("Bagian areaAktif pada konfigurasi harus berupa objek JSON")
+        namaFieldArea = {itemField.name for itemField in fields(AreaAktif)}
+        dataAreaValid = {
+            kunci: nilai
+            for kunci, nilai in dataAreaMentah.items()
+            if kunci in namaFieldArea
+        }
+        areaAktif = AreaAktif(**dataAreaValid)
+
+    # abaikan key tak dikenal agar kompatibel dengan versi config berbeda
+    namaFieldConfig = {itemField.name for itemField in fields(ConfigAplikasi)} - {"areaAktif"}
+    dataConfigValid = {
+        kunci: nilai
+        for kunci, nilai in dataJson.items()
+        if kunci in namaFieldConfig
+    }
+    return ConfigAplikasi(**dataConfigValid, areaAktif=areaAktif)
