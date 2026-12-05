@@ -334,6 +334,7 @@ def test_hitung_status_jari_lurus_dan_terlipat():
         manisLurus=True,
         kelingkingLurus=True,
         jempolLurus=True,
+        telapakTerangkat=True,
     )
 
     landmarkEmpatTanpaJempol = _buatLandmarkTangan(
@@ -366,6 +367,38 @@ def test_hitung_status_jari_lurus_dan_terlipat():
     statusAman = hitungStatusJari(landmarkPipBerimpit)
     assert statusAman.telunjukLurus is False
     assert statusAman.tengahLurus is False
+
+
+def test_telapak_lemes_kebawah_miring_dan_melengkung_tidak_terangkat():
+    landmarkTerbuka = _buatLandmarkTangan(
+        telunjukLurus=True,
+        tengahLurus=True,
+        manisLurus=True,
+        kelingkingLurus=True,
+        jempolLurus=True,
+    )
+    assert hitungStatusJari(landmarkTerbuka).telapakTerangkat is True
+
+    # tangan menggantung ke bawah (cermin vertikal) wajib ditolak
+    landmarkKebawah = [(x, 1.0 - y, z) for x, y, z in landmarkTerbuka]
+    assert hitungStatusJari(landmarkKebawah).telapakTerangkat is False
+
+    # tangan miring horizontal 90 derajat di sekitar pergelangan wajib ditolak
+    px, py, _ = landmarkTerbuka[0]
+    landmarkMiring = [(px + (y - py), py - (x - px), z) for x, y, z in landmarkTerbuka]
+    assert hitungStatusJari(landmarkMiring).telapakTerangkat is False
+
+    # pergelangan di bawah namun jari lemes/menunduk ke depan wajib ditolak
+    landmarkMenunduk = list(landmarkTerbuka)
+    landmarkMenunduk[7] = (0.44, 0.44, 0.0)
+    landmarkMenunduk[8] = (0.44, 0.52, 0.0)
+    assert hitungStatusJari(landmarkMenunduk).telapakTerangkat is False
+
+    # jempol turun atau datar ke bawah wajib ditolak meski 4 jari lain ke atas
+    landmarkJempolTurun = list(landmarkTerbuka)
+    landmarkJempolTurun[3] = (0.31, 0.65, 0.0)
+    landmarkJempolTurun[4] = (0.26, 0.68, 0.0)
+    assert hitungStatusJari(landmarkJempolTurun).telapakTerangkat is False
 
 
 def test_hitung_status_jari_tolak_jari_hampir_menggenggam():

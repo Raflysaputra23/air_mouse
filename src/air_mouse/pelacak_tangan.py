@@ -23,6 +23,17 @@ _RASIO_TIP_TERHADAP_DIP = 1.02
 _COS_MIN_LURUS_PIP = 0.65
 _RASIO_JEMPOL_JAUH_TELUNJUK = 0.25
 _COS_MIN_JEMPOL_LURUS = 0.25
+_COS_MIN_TELAPAK_TEGAK = 0.72
+_RASIO_NAIK_MIN_JARI = 0.40
+_COS_MIN_ARAH_ATAS_JARI = 0.65
+_RASIO_JARI_TERANGKAT_PIP = 1.20
+_RASIO_JARI_TERANGKAT_DIP = 1.03
+_COS_MIN_TERANGKAT_PIP = 0.80
+_COS_MIN_TERANGKAT_DIP = 0.70
+_RASIO_JEMPOL_TERANGKAT_TELUNJUK = 0.35
+_RASIO_JEMPOL_TERANGKAT_KELINGKING = 1.05
+_COS_MIN_ARAH_ATAS_JEMPOL = 0.25
+_COS_MIN_TERANGKAT_JEMPOL = 0.50
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 
@@ -172,6 +183,234 @@ def _apakahJempolLurus(
     return cosSudut >= _COS_MIN_JEMPOL_LURUS
 
 
+def _apakahJariTerangkatKeAtas(
+    pergelangan: Any,
+    sendiMcp: Any,
+    sendiPip: Any,
+    sendiDip: Any,
+    ujungJari: Any,
+    skalaTelapak: float,
+    rasioAspek: float = 1.0,
+) -> bool:
+    titikPergelangan = _ambilKoordinatTitik(pergelangan)
+    titikMcp = _ambilKoordinatTitik(sendiMcp)
+    titikPip = _ambilKoordinatTitik(sendiPip)
+    titikDip = _ambilKoordinatTitik(sendiDip)
+    titikTip = _ambilKoordinatTitik(ujungJari)
+    if (
+        titikPergelangan is None
+        or titikMcp is None
+        or titikPip is None
+        or titikDip is None
+        or titikTip is None
+    ):
+        return False
+
+    for titik in (titikPergelangan, titikMcp, titikPip, titikDip, titikTip):
+        if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
+            return False
+
+    if not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
+        return False
+
+    # pastikan urutan sendi menaik ke atas (y kecil berada di atas)
+    if not (titikTip[1] < titikDip[1] < titikPip[1] < titikMcp[1] < titikPergelangan[1]):
+        return False
+
+    kenaikanVertikal = titikMcp[1] - titikTip[1]
+    if kenaikanVertikal < (skalaTelapak * _RASIO_NAIK_MIN_JARI):
+        return False
+
+    jarakMcpTip = _jarak2DAspek(titikMcp, titikTip, rasioAspek)
+    if not math.isfinite(jarakMcpTip) or jarakMcpTip <= _BATAS_JARAK_PIP_MIN:
+        return False
+    if (kenaikanVertikal / jarakMcpTip) < _COS_MIN_ARAH_ATAS_JARI:
+        return False
+
+    jarakPip = _jarak2DAspek(titikPip, titikPergelangan, rasioAspek)
+    jarakDip = _jarak2DAspek(titikDip, titikPergelangan, rasioAspek)
+    jarakTip = _jarak2DAspek(titikTip, titikPergelangan, rasioAspek)
+    if not (math.isfinite(jarakPip) and math.isfinite(jarakDip) and math.isfinite(jarakTip)):
+        return False
+    if jarakPip <= _BATAS_JARAK_PIP_MIN or jarakDip <= _BATAS_JARAK_PIP_MIN:
+        return False
+    if jarakTip <= (jarakPip * _RASIO_JARI_TERANGKAT_PIP) or jarakTip <= (jarakDip * _RASIO_JARI_TERANGKAT_DIP):
+        return False
+
+    vMcpPipX = (titikPip[0] - titikMcp[0]) * rasioAspek
+    vMcpPipY = titikPip[1] - titikMcp[1]
+    vPipTipX = (titikTip[0] - titikPip[0]) * rasioAspek
+    vPipTipY = titikTip[1] - titikPip[1]
+    panjangMcpPip = math.hypot(vMcpPipX, vMcpPipY)
+    panjangPipTip = math.hypot(vPipTipX, vPipTipY)
+    if panjangMcpPip <= _BATAS_JARAK_PIP_MIN or panjangPipTip <= _BATAS_JARAK_PIP_MIN:
+        return False
+    cosPip = ((vMcpPipX * vPipTipX) + (vMcpPipY * vPipTipY)) / (panjangMcpPip * panjangPipTip)
+    if cosPip < _COS_MIN_TERANGKAT_PIP:
+        return False
+
+    vPipDipX = (titikDip[0] - titikPip[0]) * rasioAspek
+    vPipDipY = titikDip[1] - titikPip[1]
+    vDipTipX = (titikTip[0] - titikDip[0]) * rasioAspek
+    vDipTipY = titikTip[1] - titikDip[1]
+    panjangPipDip = math.hypot(vPipDipX, vPipDipY)
+    panjangDipTip = math.hypot(vDipTipX, vDipTipY)
+    if panjangPipDip <= _BATAS_JARAK_PIP_MIN or panjangDipTip <= _BATAS_JARAK_PIP_MIN:
+        return False
+    cosDip = ((vPipDipX * vDipTipX) + (vPipDipY * vDipTipY)) / (panjangPipDip * panjangDipTip)
+    return cosDip >= _COS_MIN_TERANGKAT_DIP
+
+
+def _apakahJempolTerangkatKeAtas(
+    pergelangan: Any,
+    sendiMcp: Any,
+    sendiIp: Any,
+    ujungJempol: Any,
+    sendiTelunjukMcp: Any,
+    sendiKelingkingMcp: Any,
+    skalaTelapak: float,
+    rasioAspek: float = 1.0,
+) -> bool:
+    titikPergelangan = _ambilKoordinatTitik(pergelangan)
+    titikMcp = _ambilKoordinatTitik(sendiMcp)
+    titikIp = _ambilKoordinatTitik(sendiIp)
+    titikTip = _ambilKoordinatTitik(ujungJempol)
+    titikTelunjukMcp = _ambilKoordinatTitik(sendiTelunjukMcp)
+    titikKelingkingMcp = _ambilKoordinatTitik(sendiKelingkingMcp)
+    if (
+        titikPergelangan is None
+        or titikMcp is None
+        or titikIp is None
+        or titikTip is None
+        or titikTelunjukMcp is None
+        or titikKelingkingMcp is None
+    ):
+        return False
+
+    for titik in (
+        titikPergelangan,
+        titikMcp,
+        titikIp,
+        titikTip,
+        titikTelunjukMcp,
+        titikKelingkingMcp,
+    ):
+        if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
+            return False
+
+    if not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
+        return False
+
+    if not (titikTip[1] < titikIp[1] < titikMcp[1] < titikPergelangan[1]):
+        return False
+
+    jarakMcpTip = _jarak2DAspek(titikMcp, titikTip, rasioAspek)
+    if not math.isfinite(jarakMcpTip) or jarakMcpTip <= _BATAS_JARAK_PIP_MIN:
+        return False
+    if ((titikMcp[1] - titikTip[1]) / jarakMcpTip) < _COS_MIN_ARAH_ATAS_JEMPOL:
+        return False
+
+    jarakTipKeKelingking = _jarak2DAspek(titikTip, titikKelingkingMcp, rasioAspek)
+    jarakIpKeKelingking = _jarak2DAspek(titikIp, titikKelingkingMcp, rasioAspek)
+    jarakTipKeTelunjuk = _jarak2DAspek(titikTip, titikTelunjukMcp, rasioAspek)
+    if not (
+        math.isfinite(jarakTipKeKelingking)
+        and math.isfinite(jarakIpKeKelingking)
+        and math.isfinite(jarakTipKeTelunjuk)
+    ):
+        return False
+    if jarakTipKeKelingking <= (jarakIpKeKelingking * _RASIO_JEMPOL_TERANGKAT_KELINGKING):
+        return False
+    if jarakTipKeTelunjuk < (skalaTelapak * _RASIO_JEMPOL_TERANGKAT_TELUNJUK):
+        return False
+
+    v1x = (titikIp[0] - titikMcp[0]) * rasioAspek
+    v1y = titikIp[1] - titikMcp[1]
+    v2x = (titikTip[0] - titikIp[0]) * rasioAspek
+    v2y = titikTip[1] - titikIp[1]
+    panjang1 = math.hypot(v1x, v1y)
+    panjang2 = math.hypot(v2x, v2y)
+    if panjang1 <= _BATAS_JARAK_PIP_MIN or panjang2 <= _BATAS_JARAK_PIP_MIN:
+        return False
+    cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
+    return cosSudut >= _COS_MIN_TERANGKAT_JEMPOL
+
+
+def _apakahTelapakTerbukaTerangkat(
+    titikLandmark: Sequence[Any],
+    skalaTelapak: float,
+    rasioAspek: float = 1.0,
+) -> bool:
+    if len(titikLandmark) < 21 or not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
+        return False
+
+    titikPergelangan = _ambilKoordinatTitik(titikLandmark[0])
+    if titikPergelangan is None or not (math.isfinite(titikPergelangan[0]) and math.isfinite(titikPergelangan[1])):
+        return False
+
+    titikMcpDaftar: dict[int, tuple[float, float, float]] = {}
+    for indeksMcp in (5, 9, 13, 17):
+        titikMcp = _ambilKoordinatTitik(titikLandmark[indeksMcp])
+        if titikMcp is None or not (math.isfinite(titikMcp[0]) and math.isfinite(titikMcp[1])):
+            return False
+        if titikMcp[1] >= titikPergelangan[1]:
+            return False
+        titikMcpDaftar[indeksMcp] = titikMcp
+
+    # pastikan orientasi telapak cukup tegak ke atas bukan miring atau menunduk
+    if ((titikPergelangan[1] - titikMcpDaftar[9][1]) / skalaTelapak) < _COS_MIN_TELAPAK_TEGAK:
+        return False
+
+    return (
+        _apakahJariTerangkatKeAtas(
+            titikLandmark[0],
+            titikLandmark[5],
+            titikLandmark[6],
+            titikLandmark[7],
+            titikLandmark[8],
+            skalaTelapak,
+            rasioAspek,
+        )
+        and _apakahJariTerangkatKeAtas(
+            titikLandmark[0],
+            titikLandmark[9],
+            titikLandmark[10],
+            titikLandmark[11],
+            titikLandmark[12],
+            skalaTelapak,
+            rasioAspek,
+        )
+        and _apakahJariTerangkatKeAtas(
+            titikLandmark[0],
+            titikLandmark[13],
+            titikLandmark[14],
+            titikLandmark[15],
+            titikLandmark[16],
+            skalaTelapak,
+            rasioAspek,
+        )
+        and _apakahJariTerangkatKeAtas(
+            titikLandmark[0],
+            titikLandmark[17],
+            titikLandmark[18],
+            titikLandmark[19],
+            titikLandmark[20],
+            skalaTelapak,
+            rasioAspek,
+        )
+        and _apakahJempolTerangkatKeAtas(
+            titikLandmark[0],
+            titikLandmark[2],
+            titikLandmark[3],
+            titikLandmark[4],
+            titikLandmark[5],
+            titikLandmark[17],
+            skalaTelapak,
+            rasioAspek,
+        )
+    )
+
+
 def pastikanModelTersedia(
     pathModel: Path,
     unduhFn: Callable[[str, Path], Any] | None = None,
@@ -216,6 +455,7 @@ def hitungStatusJari(
             manisLurus=False,
             kelingkingLurus=False,
             jempolLurus=False,
+            telapakTerangkat=False,
         )
 
     pergelangan = titikLandmark[0]
@@ -252,6 +492,11 @@ def hitungStatusJari(
             titikLandmark[4],
             titikLandmark[5],
             titikLandmark[17],
+            skalaTelapak,
+            rasioAspek,
+        ),
+        telapakTerangkat=_apakahTelapakTerbukaTerangkat(
+            titikLandmark,
             skalaTelapak,
             rasioAspek,
         ),

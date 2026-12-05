@@ -29,6 +29,7 @@ class StatusJari:
     manisLurus: bool
     kelingkingLurus: bool
     jempolLurus: bool = True
+    telapakTerangkat: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ def _apakahDataTanganValid(dataTangan: DataTangan | None) -> bool:
         return False
     if len(dataTangan.titikLandmark) < 21:
         return False
-    for indeks in (0, 4, 5, 6, 8, 10, 12):
+    for indeks in (0, 4, 5, 6, 8, 9, 10, 12):
         titik = dataTangan.titikLandmark[indeks]
         if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
@@ -151,7 +152,8 @@ def _apakahTengahTerbukaUntukCubit(
 
 def _apakahTelapakTerbuka(statusJari: StatusJari) -> bool:
     return (
-        statusJari.jempolLurus
+        statusJari.telapakTerangkat
+        and statusJari.jempolLurus
         and statusJari.telunjukLurus
         and statusJari.tengahLurus
         and statusJari.manisLurus
@@ -220,8 +222,21 @@ class MesinGestur:
             return True
         return (waktuMs - self._waktuTogglePauseTerakhirMs) >= self._config.cooldownPauseMs
 
-    def _perbaruiTimerTelapakPause(self, statusJari: StatusJari, waktuMs: int) -> tuple[bool, float]:
-        if not _apakahTelapakTerbuka(statusJari):
+    def _perbaruiTimerTelapakPause(
+        self,
+        dataTangan: DataTangan,
+        rasioCubitKiri: float,
+        rasioCubitKanan: float,
+        waktuMs: int,
+    ) -> tuple[bool, float]:
+        landmark = dataTangan.titikLandmark
+        telapakTerangkatValid = (
+            _apakahTelapakTerbuka(dataTangan.statusJari)
+            and (landmark[9][1] < landmark[0][1])
+            and (rasioCubitKiri > self._config.ambangPreCubit)
+            and (rasioCubitKanan > self._config.ambangKlikKananMasuk)
+        )
+        if not telapakTerangkatValid:
             self._waktuMulaiTelapakPauseMs = None
             self._wajibLepasTelapakPause = False
             return (False, 0.0)
@@ -341,7 +356,14 @@ class MesinGestur:
             progresPause = 0.0
             if dataValid:
                 assert dataTangan is not None
-                terpicuResume, progresPause = self._perbaruiTimerTelapakPause(dataTangan.statusJari, waktuMs)
+                assert rasioCubitKiri is not None
+                assert rasioCubitKanan is not None
+                terpicuResume, progresPause = self._perbaruiTimerTelapakPause(
+                    dataTangan,
+                    rasioCubitKiri,
+                    rasioCubitKanan,
+                    waktuMs,
+                )
                 if terpicuResume:
                     self._waktuMulaiTelapakPauseMs = None
                     self._wajibLepasTelapakPause = True
@@ -429,7 +451,12 @@ class MesinGestur:
                 return self._buatHasil(statusBerikut, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             return self._buatHasil(StatusGestur.CUBIT_KANAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
-        terpicuPause, progresPause = self._perbaruiTimerTelapakPause(statusJari, waktuMs)
+        terpicuPause, progresPause = self._perbaruiTimerTelapakPause(
+            dataTangan,
+            rasioCubitKiri,
+            rasioCubitKanan,
+            waktuMs,
+        )
         if terpicuPause:
             self._resetStateAktif(resetRiwayatKlik=True)
             self._wajibLepasTelapakPause = True

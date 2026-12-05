@@ -45,7 +45,7 @@ uv run air-mouse --tanpa-hud
 | Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 240 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
 | Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan satu kali per cubitan |
 | Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (jadi titik netral), lalu geser sedikit dan tahan di atas/bawah titik netral | Scroll kontinu ke atas atau bawah sesuai jarak dari titik netral |
-| Pause / Resume (`PAUSE`) | Buka telapak tangan dengan seluruh jari lurus (jempol hingga kelingking terbuka) `>= 1.5 detik` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
+| Pause / Resume (`PAUSE`) | Angkat telapak tangan tegak ke atas dengan seluruh 5 jari lurus terbuka `>= 1.5 detik` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
 
 Aplikasi otomatis mengunci ke **1 tangan pertama** yang masuk frame; tangan kedua yang masuk akan diabaikan sampai tangan pertama keluar dari frame selama beberapa frame. Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
 
