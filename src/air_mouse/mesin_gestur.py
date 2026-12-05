@@ -8,6 +8,7 @@ _BATAS_SKALA_TELAPAK_MIN = 1e-4
 _DURASI_BADGE_DOUBLE_CLICK_MS = 500
 _BATAS_DT_SCROLL_MS = 150
 _AMBANG_AKUMULATOR_SCROLL = 24.0
+_MARGIN_LEPAS_DRAG_INSTAN = 0.08
 
 
 class StatusGestur(Enum):
@@ -140,6 +141,20 @@ def _apakahCubitKiriValid(
     return jarakTipKeWrist > (jarakMcpKeWrist * 1.05) and jarakTipKeWrist >= (jarakPipKeWrist * 0.90)
 
 
+def _apakahPosturDragValid(
+    landmark: tuple[tuple[float, float, float], ...],
+    rasioAspek: float,
+) -> bool:
+    # pastikan tangan tetap dalam postur cubit jempol-telunjuk bukan tergenggam
+    jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
+    jarakSendi = _jarak2D(landmark[4], landmark[6], rasioAspek)
+    if jarakUjung > (jarakSendi * 1.15):
+        return False
+    jarakTipKeWrist = _jarak2D(landmark[8], landmark[0], rasioAspek)
+    jarakMcpKeWrist = _jarak2D(landmark[5], landmark[0], rasioAspek)
+    return jarakTipKeWrist > jarakMcpKeWrist
+
+
 def _apakahTengahTerbukaUntukCubit(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
@@ -186,7 +201,6 @@ class MesinGestur:
         self._anchorCubit: tuple[int, int] | None = None
         self._waktuMulaiCubitMs: int | None = None
         self._waktuMulaiLepasDragMs: int | None = None
-        self._waktuMulaiHilangSaatDragMs: int | None = None
         self._waktuKlikTerakhirMs: int | None = None
         self._posisiKlikTerakhir: tuple[int, int] | None = None
         self._waktuMulaiBadgeDoubleClickMs: int | None = None
@@ -210,7 +224,6 @@ class MesinGestur:
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
         self._waktuMulaiLepasDragMs = None
-        self._waktuMulaiHilangSaatDragMs = None
         self._resetScroll()
         self._waktuMulaiTelapakPauseMs = None
         self._wajibLepasTelapakPause = False
@@ -387,13 +400,6 @@ class MesinGestur:
             )
 
         if not dataValid:
-            # tahan drag sesaat bila tangan hanya berkedip hilang di MediaPipe
-            if self._statusSekarang == StatusGestur.DRAG and dataTangan is None:
-                self._waktuMulaiLepasDragMs = None
-                if self._waktuMulaiHilangSaatDragMs is None:
-                    self._waktuMulaiHilangSaatDragMs = waktuMs
-                if max(0, waktuMs - self._waktuMulaiHilangSaatDragMs) < self._config.toleransiHilangDragMs:
-                    return self._buatHasil(StatusGestur.DRAG, [], None, None, waktuMs)
             perintah: list[PerintahAksi] = (
                 [LepasDrag()] if self._statusSekarang == StatusGestur.DRAG else []
             )
@@ -411,7 +417,16 @@ class MesinGestur:
         if self._statusSekarang == StatusGestur.DRAG:
             self._waktuMulaiTelapakPauseMs = None
             self._wajibLepasTelapakPause = False
-            self._waktuMulaiHilangSaatDragMs = None
+            lepasJelas = (
+                (not _apakahPosturDragValid(landmark, rasioAspek))
+                or (rasioCubitKiri >= (self._config.ambangDragKeluar + _MARGIN_LEPAS_DRAG_INSTAN))
+            )
+            if lepasJelas:
+                self._anchorCubit = None
+                self._waktuMulaiCubitMs = None
+                self._waktuMulaiLepasDragMs = None
+                statusBerikut = StatusGestur.GERAK if _apakahPosturGerak(statusJari) else StatusGestur.DIAM
+                return self._buatHasil(statusBerikut, [LepasDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
             if rasioCubitKiri >= self._config.ambangDragKeluar:
                 if self._waktuMulaiLepasDragMs is None:
                     self._waktuMulaiLepasDragMs = waktuMs
@@ -458,7 +473,6 @@ class MesinGestur:
                 self._posisiKlikTerakhir = None
                 self._waktuMulaiBadgeDoubleClickMs = None
                 self._waktuMulaiLepasDragMs = None
-                self._waktuMulaiHilangSaatDragMs = None
                 return self._buatHasil(StatusGestur.DRAG, [MulaiDrag()], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
             return self._buatHasil(StatusGestur.CUBIT_KIRI_TAHAN, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
@@ -623,7 +637,6 @@ class MesinGestur:
         self._anchorCubit = None
         self._waktuMulaiCubitMs = None
         self._waktuMulaiLepasDragMs = None
-        self._waktuMulaiHilangSaatDragMs = None
         if _apakahPosturGerak(statusJari):
             perintahGerak: list[PerintahAksi] = []
             if posisiLayar is not None:
