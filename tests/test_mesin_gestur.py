@@ -113,16 +113,16 @@ def test_gerak_kursor_dan_freeze_pre_pinch_lalu_klik_kiri():
     mesin = MesinGestur(ConfigAplikasi())
 
     hasilGerak = mesin.evaluasi(
-        buatDataTangan(0.36, 0.80, JARI_TUNJUK, waktuMs=50),
+        buatDataTangan(0.32, 0.80, JARI_TUNJUK, waktuMs=50),
         (300, 300),
         50,
     )
     assert hasilGerak.status == StatusGestur.GERAK
     assert hasilGerak.daftarPerintah == [PindahKursor(300, 300)]
 
-    # jarak stabil 0.34 masih di luar pre-cubit sehingga tetap GERAK dan memindahkan kursor
+    # jarak stabil 0.30 masih di luar pre-cubit sehingga tetap GERAK dan memindahkan kursor
     hasilJarakSedang = mesin.evaluasi(
-        buatDataTangan(0.34, 0.80, JARI_TUNJUK, waktuMs=70),
+        buatDataTangan(0.30, 0.80, JARI_TUNJUK, waktuMs=70),
         (303, 308),
         70,
     )
@@ -155,7 +155,7 @@ def test_gerak_kursor_dan_freeze_pre_pinch_lalu_klik_kiri():
     assert hasilTahan.daftarPerintah == []
 
     hasilLepas = mesin.evaluasi(
-        buatDataTangan(0.32, 0.80, JARI_TUNJUK, waktuMs=220),
+        buatDataTangan(0.28, 0.80, JARI_TUNJUK, waktuMs=220),
         (318, 330),
         220,
     )
@@ -169,7 +169,7 @@ def test_double_click_mengunci_posisi_klik_pertama():
     mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (400, 400), 80)
     mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 100)
     mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 150)
-    hasilKlik1 = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (400, 400), 200)
+    hasilKlik1 = mesin.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (400, 400), 200)
     assert hasilKlik1.daftarPerintah == [KlikKiri()]
 
     hasilGeser = mesin.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (420, 415), 240)
@@ -183,7 +183,7 @@ def test_double_click_mengunci_posisi_klik_pertama():
     assert hasilCubit2.status == StatusGestur.CUBIT_KIRI_TAHAN
     assert hasilCubit2.daftarPerintah == []
 
-    hasilKlik2 = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (425, 420), 380)
+    hasilKlik2 = mesin.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (425, 420), 380)
     assert hasilKlik2.status == StatusGestur.GERAK
     assert hasilKlik2.daftarPerintah == [KlikKiri()]
     assert hasilKlik2.labelHud == "DBL-CLICK"
@@ -201,13 +201,13 @@ def test_double_click_mengunci_posisi_klik_pertama():
     mesinJauh.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (400, 400), 80)
     mesinJauh.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 100)
     mesinJauh.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 150)
-    mesinJauh.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (400, 400), 200)
+    mesinJauh.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (400, 400), 200)
     mesinJauh.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (500, 400), 240)
     hasilSiapJauh = mesinJauh.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (500, 400), 280)
     assert PindahKursor(400, 400) not in hasilSiapJauh.daftarPerintah
     hasilCubitJauh = mesinJauh.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (500, 400), 330)
     assert PindahKursor(400, 400) not in hasilCubitJauh.daftarPerintah
-    hasilLepasJauh = mesinJauh.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (500, 400), 380)
+    hasilLepasJauh = mesinJauh.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (500, 400), 380)
     assert hasilLepasJauh.daftarPerintah == [KlikKiri()]
     assert hasilLepasJauh.labelHud != "DBL-CLICK"
 
@@ -232,17 +232,17 @@ def test_drag_dan_drop_kebal_telapak_pause_serta_safety_release():
     assert hasilTelapakSaatDrag.status == StatusGestur.DRAG
     assert hasilTelapakSaatDrag.daftarPerintah == [PindahKursor(375, 265)]
 
-    # masih menyubit dengan sedikit kelonggaran (< 0.31) tetap DRAG dan memindahkan kursor
-    hasilLonggar = mesin.evaluasi(buatDataTangan(0.29, 0.80, JARI_TUNJUK), (390, 275), 2350)
+    # masih menyubit dengan sedikit kelonggaran (< 0.29) tetap DRAG dan memindahkan kursor
+    hasilLonggar = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_TUNJUK), (390, 275), 2350)
     assert hasilLonggar.status == StatusGestur.DRAG
     assert hasilLonggar.daftarPerintah == [PindahKursor(385, 270)]
 
-    # jitter tipis 1 frame (0.34 selama 30 ms < 40 ms) lalu kembali menyubit tetap DRAG
-    hasilJitter = mesin.evaluasi(buatDataTangan(0.34, 0.80, JARI_TUNJUK), (420, 290), 2400)
+    # jitter tipis 1 frame (0.32 selama 30 ms < 40 ms) lalu kembali menyubit tetap DRAG
+    hasilJitter = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (420, 290), 2400)
     assert hasilJitter.status == StatusGestur.DRAG
     assert hasilJitter.daftarPerintah == []
 
-    hasilJitterMasihTahan = mesin.evaluasi(buatDataTangan(0.34, 0.80, JARI_TUNJUK), (425, 295), 2430)
+    hasilJitterMasihTahan = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (425, 295), 2430)
     assert hasilJitterMasihTahan.status == StatusGestur.DRAG
     assert hasilJitterMasihTahan.daftarPerintah == []
 
@@ -250,16 +250,16 @@ def test_drag_dan_drop_kebal_telapak_pause_serta_safety_release():
     assert hasilLanjutDrag.status == StatusGestur.DRAG
     assert hasilLanjutDrag.daftarPerintah == [PindahKursor(425, 295)]
 
-    # buka cubitan sedang (0.34) dan bertahan >= 40 ms -> drop (LepasDrag)
-    hasilTungguDrop = mesin.evaluasi(buatDataTangan(0.34, 0.80, JARI_TUNJUK), (440, 310), 2500)
+    # buka cubitan sedang (0.32) dan bertahan >= 40 ms -> drop (LepasDrag)
+    hasilTungguDrop = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (440, 310), 2500)
     assert hasilTungguDrop.status == StatusGestur.DRAG
     assert hasilTungguDrop.daftarPerintah == []
 
-    hasilDropSedang = mesin.evaluasi(buatDataTangan(0.34, 0.80, JARI_TUNJUK), (450, 320), 2540)
+    hasilDropSedang = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (450, 320), 2540)
     assert hasilDropSedang.status == StatusGestur.GERAK
     assert hasilDropSedang.daftarPerintah == [LepasDrag()]
 
-    # buka cubitan jelas (0.42 >= 0.39) -> langsung drop pada frame pertama
+    # buka cubitan jelas (0.42 >= 0.35) -> langsung drop pada frame pertama
     mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (455, 325), 2600)
     mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (455, 325), 2650)
     assert mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (455, 325), 3010).status == StatusGestur.DRAG
@@ -326,7 +326,7 @@ def test_klik_kanan_sekali_per_cubitan_dengan_histeresis():
     assert hasilTahan.status == StatusGestur.CUBIT_KANAN
     assert hasilTahan.daftarPerintah == []
 
-    hasilLepas = mesin.evaluasi(buatDataTangan(0.80, 0.35, JARI_TUNJUK), (500, 500), 280)
+    hasilLepas = mesin.evaluasi(buatDataTangan(0.80, 0.33, JARI_TUNJUK), (500, 500), 280)
     assert hasilLepas.status == StatusGestur.GERAK
     assert hasilLepas.daftarPerintah == []
 
@@ -334,8 +334,8 @@ def test_klik_kanan_sekali_per_cubitan_dengan_histeresis():
 def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     mesin = MesinGestur(ConfigAplikasi())
 
-    # jarakTelunjuk=0.27 harus masuk SCROLL (bukan SIAP_CUBIT) saat postur 2 jari lurus
-    hasilMasuk = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.500), (600, 400), 100)
+    # jarakTelunjuk=0.24 harus masuk SCROLL (bukan SIAP_CUBIT) saat postur 2 jari lurus
+    hasilMasuk = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.500), (600, 400), 100)
     assert hasilMasuk.status == StatusGestur.SCROLL
     assert hasilMasuk.labelHud == "SCROLL"
     assert hasilMasuk.anchorScrollY == pytest.approx(0.500)
@@ -343,7 +343,7 @@ def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     assert hasilMasuk.daftarPerintah == []
 
     # gerak sedikit di dalam deadzone (0.03 <= 0.045) harus tetap diam di zona netral
-    hasilNetral = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.530), (600, 400), 140)
+    hasilNetral = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.530), (600, 400), 140)
     assert hasilNetral.status == StatusGestur.SCROLL
     assert hasilNetral.labelHud == "SCROLL"
     assert hasilNetral.daftarPerintah == []
@@ -351,7 +351,7 @@ def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     # geser ke bawah (0.58) dan tahan diam -> terus scroll ke bawah secara kontinu
     totalTickLambat = 0
     for waktuMs in (180, 220, 260, 300, 340, 380):
-        hasilBawah = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.580), (600, 400), waktuMs)
+        hasilBawah = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.580), (600, 400), waktuMs)
         assert hasilBawah.status == StatusGestur.SCROLL
         assert hasilBawah.labelHud == "SCROLL DOWN"
         assert hasilBawah.anchorScrollY == pytest.approx(0.500)
@@ -364,7 +364,7 @@ def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     # geser lebih jauh ke bawah (0.66) pada durasi sama -> kecepatan scroll jauh lebih tinggi
     totalTickCepat = 0
     for waktuMs in (420, 460, 500, 540, 580, 620):
-        hasilCepat = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), waktuMs)
+        hasilCepat = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), waktuMs)
         assert hasilCepat.status == StatusGestur.SCROLL
         assert hasilCepat.labelHud == "SCROLL DOWN"
         for perintah in hasilCepat.daftarPerintah:
@@ -376,7 +376,7 @@ def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     # geser ke atas melewati titik netral (0.40) -> berbalik arah menjadi SCROLL UP
     totalTickAtas = 0
     for waktuMs in (660, 700, 740, 780):
-        hasilAtas = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.400), (600, 400), waktuMs)
+        hasilAtas = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.400), (600, 400), waktuMs)
         assert hasilAtas.status == StatusGestur.SCROLL
         assert hasilAtas.labelHud == "SCROLL UP"
         for perintah in hasilAtas.daftarPerintah:
@@ -386,13 +386,13 @@ def test_scroll_joystick_kontinu_tahan_di_bawah_dan_kecepatan_progresif():
     assert totalTickAtas > 0
 
     # lonjakan dt besar (5000 ms) ter-clamp (150 ms) agar tidak membanjiri ribuan tick
-    hasilLonjak = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), 5780)
+    hasilLonjak = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), 5780)
     assert len(hasilLonjak.daftarPerintah) == 1
     assert isinstance(hasilLonjak.daftarPerintah[0], ScrollVertikal)
     assert abs(hasilLonjak.daftarPerintah[0].deltaTick) <= 270
 
     # timestamp duplikat (dt == 0) tidak boleh memicu scroll liar
-    hasilDup = mesin.evaluasi(buatDataTangan(0.27, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), 5780)
+    hasilDup = mesin.evaluasi(buatDataTangan(0.24, 0.80, JARI_SCROLL, yScroll=0.660), (600, 400), 5780)
     assert hasilDup.daftarPerintah == []
 
     # keluar dari SCROLL lewat GERAK, cubit, pause, dan tangan hilang wajib mereset anchorScrollY
@@ -668,11 +668,11 @@ def test_cubit_kiri_butuh_ujung_telunjuk_dan_konfirmasi_20ms():
     assert hasilBatal.status == StatusGestur.GERAK
     assert KlikKiri() not in hasilBatal.daftarPerintah
 
-    # cubitan valid ditahan >= 20 ms (frame ke-2 masih < 0.31) lalu lepas -> KlikKiri
+    # cubitan valid ditahan >= 20 ms (frame ke-2 masih < 0.28) lalu lepas -> KlikKiri
     mesin.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (260, 260), 200)
     hasilTahan = mesin.evaluasi(buatDataTangan(0.25, 0.80, JARI_TUNJUK), (260, 260), 220)
     assert hasilTahan.status == StatusGestur.CUBIT_KIRI_TAHAN
-    hasilKlik = mesin.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (260, 260), 260)
+    hasilKlik = mesin.evaluasi(buatDataTangan(0.29, 0.80, JARI_TUNJUK), (260, 260), 260)
     assert hasilKlik.daftarPerintah == [KlikKiri()]
 
 
@@ -861,7 +861,7 @@ def test_closing_freeze_dan_rollback_anchor_saat_cubit_cepat():
     assert hasilTahan.status == StatusGestur.CUBIT_KIRI_TAHAN
     assert hasilTahan.daftarPerintah == []
 
-    hasilKlik = mesinFreeze.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (608, 420), 250)
+    hasilKlik = mesinFreeze.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (608, 420), 250)
     assert hasilKlik.daftarPerintah == [KlikKiri()]
 
     # 2. Rollback menarik kursor balik ke titik bidik bila sempat bergeser 1 frame sebelum freeze
@@ -869,7 +869,7 @@ def test_closing_freeze_dan_rollback_anchor_saat_cubit_cepat():
     assert mesinRollback.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (600, 300), 100).daftarPerintah == [
         PindahKursor(600, 300)
     ]
-    assert mesinRollback.evaluasi(buatDataTangan(0.64, 0.80, JARI_TUNJUK), (603, 345), 120).daftarPerintah == [
+    assert mesinRollback.evaluasi(buatDataTangan(0.62, 0.80, JARI_TUNJUK), (603, 345), 120).daftarPerintah == [
         PindahKursor(603, 345)
     ]
     hasilSiapRollback = mesinRollback.evaluasi(buatDataTangan(0.18, 0.80, JARI_TUNJUK), (606, 390), 140)
@@ -882,7 +882,7 @@ def test_closing_freeze_dan_rollback_anchor_saat_cubit_cepat():
     # 3. Rollback tetap bekerja melewati 1 frame DIAM sesaat sebelum cubit
     mesinDiam = MesinGestur(ConfigAplikasi())
     mesinDiam.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (600, 300), 100)
-    mesinDiam.evaluasi(buatDataTangan(0.64, 0.80, JARI_TUNJUK), (603, 340), 120)
+    mesinDiam.evaluasi(buatDataTangan(0.62, 0.80, JARI_TUNJUK), (603, 340), 120)
     hasilFrameDiam = mesinDiam.evaluasi(buatDataTangan(0.35, 0.80, JARI_KEPAL), (604, 360), 140)
     assert hasilFrameDiam.status == StatusGestur.DIAM
     hasilCubitSetelahDiam = mesinDiam.evaluasi(buatDataTangan(0.18, 0.80, JARI_TUNJUK), (605, 380), 160)
@@ -917,7 +917,7 @@ def test_closing_freeze_dan_rollback_anchor_saat_cubit_cepat():
     mesinDbl.evaluasi(buatDataTangan(0.80, 0.80, JARI_TUNJUK), (400, 400), 80)
     mesinDbl.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 100)
     mesinDbl.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (400, 400), 150)
-    assert mesinDbl.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (400, 400), 200).daftarPerintah == [
+    assert mesinDbl.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (400, 400), 200).daftarPerintah == [
         KlikKiri()
     ]
 
@@ -926,7 +926,7 @@ def test_closing_freeze_dan_rollback_anchor_saat_cubit_cepat():
     assert hasilSiapDbl.status == StatusGestur.SIAP_CUBIT
     assert hasilSiapDbl.daftarPerintah == [PindahKursor(400, 400)]
     mesinDbl.evaluasi(buatDataTangan(0.15, 0.80, JARI_TUNJUK), (405, 470), 330)
-    hasilKlikDbl = mesinDbl.evaluasi(buatDataTangan(0.32, 0.80, JARI_TUNJUK), (405, 470), 380)
+    hasilKlikDbl = mesinDbl.evaluasi(buatDataTangan(0.28, 0.80, JARI_TUNJUK), (405, 470), 380)
     assert hasilKlikDbl.daftarPerintah == [KlikKiri()]
     assert hasilKlikDbl.labelHud == "DBL-CLICK"
 
@@ -1102,113 +1102,123 @@ def test_toggle_pause_manual_reset_posisi_kursor_terakhir():
     assert hasilSiap.daftarPerintah == []
 
 
-def test_gestur_3d_tangan_menghadap_kamera_gerak_klik_drag_drop_dan_klik_kanan():
-    def _buatDuniaMenghadap(
-        jempol: tuple[float, float, float],
-        ujungTelunjuk: tuple[float, float, float],
-        ujungTengah: tuple[float, float, float],
-        pipTelunjuk: tuple[float, float, float] = (-0.02, -0.01, -0.03),
-        pipTengah: tuple[float, float, float] = (0.00, 0.02, -0.02),
-    ) -> list[tuple[float, float, float]]:
-        dunia = [(0.0, 0.02, 0.0)] * 21
-        dunia[0] = (0.0, 0.08, 0.0)
-        dunia[5] = (-0.02, 0.00, 0.0)
-        dunia[6] = pipTelunjuk
-        dunia[7] = (
-            (pipTelunjuk[0] + ujungTelunjuk[0]) / 2.0,
-            (pipTelunjuk[1] + ujungTelunjuk[1]) / 2.0,
-            (pipTelunjuk[2] + ujungTelunjuk[2]) / 2.0,
-        )
-        dunia[8] = ujungTelunjuk
-        dunia[9] = (0.00, 0.00, 0.0)
-        dunia[10] = pipTengah
-        dunia[12] = ujungTengah
-        dunia[4] = jempol
-        return dunia
-
-    def _buatPasanganTangan(
-        jarak2DPalsu: float,
+def test_postur_menghadap_kamera_pakai_kedalaman_z_tanpa_rusak_samping():
+    def _buatDataZ(
+        jarakTelunjuk: float,
+        jarakTengah: float,
         statusJari: StatusJari,
-        dunia: list[tuple[float, float, float]],
         waktuMs: int,
+        *,
+        z4: float = 0.0,
+        z5: float = 0.0,
+        z6: float = 0.0,
+        z8: float = 0.0,
+        z10: float = 0.0,
+        z12: float = 0.0,
+        tengahTerbuka: bool = False,
     ) -> DataTangan:
-        data2D = buatDataTangan(
-            jarakTelunjuk=jarak2DPalsu,
-            jarakTengah=jarak2DPalsu,
-            statusJari=statusJari,
+        dasar = buatDataTangan(
+            jarakTelunjuk,
+            jarakTengah,
+            statusJari,
             waktuMs=waktuMs,
+            tengahTerbukaUntukCubit=tengahTerbuka,
         )
+        lm = list(dasar.titikLandmark)
+        lm[0] = (lm[0][0], lm[0][1], 0.0)
+        lm[4] = (lm[4][0], lm[4][1], z4)
+        lm[5] = (lm[5][0], lm[5][1], z5)
+        lm[6] = (lm[6][0], lm[6][1], z6)
+        lm[8] = (lm[8][0], lm[8][1], z8)
+        lm[10] = (lm[10][0], lm[10][1], z10)
+        lm[12] = (lm[12][0], lm[12][1], z12)
         return DataTangan(
-            titikLandmark=data2D.titikLandmark,
-            skalaTelapak=data2D.skalaTelapak,
+            titikLandmark=tuple(lm),
+            skalaTelapak=dasar.skalaTelapak,
             statusJari=statusJari,
             waktuMs=waktuMs,
             rasioAspek=1.0,
-            titikDunia=tuple(dunia),
-            skalaTelapakDunia=0.08,
         )
 
+    # 1. Telunjuk menunjuk lurus ke depan kamera (z8 jauh di depan z4), 2D tumpang tindih 0.15 -> tetap GERAK
     mesin = MesinGestur(ConfigAplikasi())
+    hasilGerakDepan = mesin.evaluasi(
+        _buatDataZ(0.15, 0.80, JARI_TUNJUK, 100, z4=-0.02, z6=-0.06, z8=-0.12),
+        (400, 400),
+        100,
+    )
+    assert hasilGerakDepan.status == StatusGestur.GERAK
+    assert hasilGerakDepan.daftarPerintah == [PindahKursor(400, 400)]
 
-    # 1. GERAK menghadap depan kamera: di 2D tampak menempel (0.12) tapi di 3D jempol jauh (~1.30)
-    duniaGerak = _buatDuniaMenghadap(
-        jempol=(-0.05, 0.04, -0.01),
-        ujungTelunjuk=(-0.02, -0.02, -0.09),
-        ujungTengah=(0.00, 0.04, 0.00),
+    # 2. Cubit cepat menghadap kamera (z4 dan z8 rapat di depan z6, proyeksi 2D agak pendek) -> KlikKiri
+    dataCubitDepan1 = _buatDataZ(0.18, 0.80, JARI_TUNJUK, 130, z4=-0.08, z6=-0.03, z8=-0.085)
+    dataCubitDepan2 = _buatDataZ(0.18, 0.80, JARI_TUNJUK, 155, z4=-0.08, z6=-0.03, z8=-0.085)
+    assert mesin.evaluasi(dataCubitDepan1, (405, 420), 130).status == StatusGestur.SIAP_CUBIT
+    assert mesin.evaluasi(dataCubitDepan2, (405, 420), 155).status == StatusGestur.CUBIT_KIRI_TAHAN
+    hasilKlikDepan = mesin.evaluasi(
+        _buatDataZ(0.35, 0.80, JARI_TUNJUK, 180, z4=-0.04, z6=-0.05, z8=-0.09),
+        (405, 410),
+        180,
     )
-    hasilGerak = mesin.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaGerak, 100), (400, 400), 100)
-    assert hasilGerak.status == StatusGestur.GERAK
-    assert hasilGerak.daftarPerintah == [PindahKursor(400, 400)]
+    assert hasilKlikDepan.status == StatusGestur.GERAK
+    assert hasilKlikDepan.daftarPerintah == [KlikKiri()]
 
-    # 2. Klik kiri cepat menghadap kamera lewat closing freeze 3D -> 1 frame kontak -> buka
-    duniaMenutup = _buatDuniaMenghadap(
-        jempol=(-0.035, 0.01, -0.068),
-        ujungTelunjuk=(-0.02, -0.01, -0.085),
-        ujungTengah=(0.00, 0.04, 0.00),
-    )
-    duniaKontak = _buatDuniaMenghadap(
-        jempol=(-0.02, 0.00, -0.075),
-        ujungTelunjuk=(-0.02, -0.008, -0.090),
-        ujungTengah=(0.00, 0.04, 0.00),
-    )
-    duniaBuka = _buatDuniaMenghadap(
-        jempol=(-0.04, 0.02, -0.03),
-        ujungTelunjuk=(-0.02, -0.02, -0.09),
-        ujungTengah=(0.00, 0.04, 0.00),
-    )
-    assert mesin.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaMenutup, 120), (402, 420), 120).daftarPerintah == []
-    assert mesin.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaKontak, 140), (403, 430), 140).status == StatusGestur.CUBIT_KIRI_TAHAN
-    hasilKlik = mesin.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaBuka, 165), (402, 415), 165)
-    assert hasilKlik.status == StatusGestur.GERAK
-    assert hasilKlik.daftarPerintah == [KlikKiri()]
-
-    # 3. DRAG menghadap kamera lalu lepas di sumbu Z walau proyeksi 2D masih tampak berdekatan
+    # 3. DRAG menghadap depan kamera lalu lepas via Z atau 2D langsung LepasDrag
     mesinDrag = MesinGestur(ConfigAplikasi())
-    mesinDrag.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaGerak, 100), (300, 300), 100)
-    mesinDrag.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaKontak, 120), (300, 300), 120)
-    mesinDrag.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaKontak, 150), (300, 300), 150)
-    hasilDrag = mesinDrag.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaKontak, 510), (300, 300), 510)
-    assert hasilDrag.status == StatusGestur.DRAG
-    assert hasilDrag.daftarPerintah == [MulaiDrag()]
+    mesinDrag.evaluasi(_buatDataZ(0.80, 0.80, JARI_TUNJUK, 50), (300, 300), 50)
+    mesinDrag.evaluasi(_buatDataZ(0.18, 0.80, JARI_TUNJUK, 80, z4=-0.08, z6=-0.03, z8=-0.085), (300, 300), 80)
+    mesinDrag.evaluasi(_buatDataZ(0.18, 0.80, JARI_TUNJUK, 110, z4=-0.08, z6=-0.03, z8=-0.085), (300, 300), 110)
+    hasilMulaiDrag = mesinDrag.evaluasi(
+        _buatDataZ(0.18, 0.80, JARI_TUNJUK, 480, z4=-0.08, z6=-0.03, z8=-0.085),
+        (300, 300),
+        480,
+    )
+    assert hasilMulaiDrag.status == StatusGestur.DRAG
+    assert hasilMulaiDrag.daftarPerintah == [MulaiDrag()]
 
-    hasilGeserDrag = mesinDrag.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaKontak, 540), (360, 320), 540)
-    assert hasilGeserDrag.status == StatusGestur.DRAG
-    assert hasilGeserDrag.daftarPerintah == [PindahKursor(360, 320)]
-
-    # buka cubitan sepanjang sumbu Z (3D ~0.58) meski 2D tetap 0.12 -> langsung LepasDrag
-    hasilDropZ = mesinDrag.evaluasi(_buatPasanganTangan(0.12, JARI_TUNJUK, duniaBuka, 570), (365, 322), 570)
+    # lepas cubitan di sumbu Z (|z4 - z8| / 0.2 = 0.45 > 0.40) meski 2D masih 0.18 -> langsung LepasDrag
+    hasilDropZ = mesinDrag.evaluasi(
+        _buatDataZ(0.18, 0.80, JARI_TUNJUK, 510, z4=-0.02, z6=-0.05, z8=-0.11),
+        (350, 320),
+        510,
+    )
     assert hasilDropZ.status == StatusGestur.GERAK
     assert hasilDropZ.daftarPerintah == [LepasDrag()]
 
-    # 4. Klik kanan menghadap kamera: telunjuk lurus sepanjang -Z, jempol mencubit ujung jari tengah
+    # 4. Klik kanan menghadap depan kamera saat telunjuk menunjuk maju jauh di Z -> tetap KlikKanan
     mesinKanan = MesinGestur(ConfigAplikasi())
-    duniaKlikKanan = _buatDuniaMenghadap(
-        jempol=(0.00, 0.00, -0.068),
-        ujungTelunjuk=(-0.02, -0.02, -0.095),
-        ujungTengah=(0.00, 0.005, -0.080),
-        pipTengah=(0.00, 0.00, -0.040),
+    dataKananDepan1 = _buatDataZ(
+        0.15,
+        0.24,
+        JARI_SCROLL,
+        100,
+        z4=-0.06,
+        z6=-0.08,
+        z8=-0.15,
+        z10=-0.02,
+        z12=-0.065,
+        tengahTerbuka=True,
     )
-    assert mesinKanan.evaluasi(_buatPasanganTangan(0.15, JARI_SCROLL, duniaKlikKanan, 100), (500, 500), 100).status == StatusGestur.DIAM
-    hasilKanan = mesinKanan.evaluasi(_buatPasanganTangan(0.15, JARI_SCROLL, duniaKlikKanan, 170), (500, 500), 170)
+    dataKananDepan2 = _buatDataZ(
+        0.15,
+        0.24,
+        JARI_SCROLL,
+        170,
+        z4=-0.06,
+        z6=-0.08,
+        z8=-0.15,
+        z10=-0.02,
+        z12=-0.065,
+        tengahTerbuka=True,
+    )
+    assert mesinKanan.evaluasi(dataKananDepan1, (500, 500), 100).status == StatusGestur.DIAM
+    hasilKanan = mesinKanan.evaluasi(dataKananDepan2, (500, 500), 170)
     assert hasilKanan.status == StatusGestur.CUBIT_KANAN
     assert hasilKanan.daftarPerintah == [KlikKanan()]
+
+    # 5. Cubit menyamping normal dengan noise kedalaman tipis (beda Z 0.02) tetap KlikKiri
+    mesinSamping = MesinGestur(ConfigAplikasi())
+    mesinSamping.evaluasi(_buatDataZ(0.80, 0.80, JARI_TUNJUK, 50), (200, 200), 50)
+    assert mesinSamping.evaluasi(_buatDataZ(0.15, 0.80, JARI_TUNJUK, 80, z4=0.0, z8=-0.02), (200, 200), 80).status == StatusGestur.SIAP_CUBIT
+    assert mesinSamping.evaluasi(_buatDataZ(0.15, 0.80, JARI_TUNJUK, 110, z4=0.0, z8=-0.02), (200, 200), 110).status == StatusGestur.CUBIT_KIRI_TAHAN
+    assert mesinSamping.evaluasi(_buatDataZ(0.35, 0.80, JARI_TUNJUK, 140), (200, 200), 140).daftarPerintah == [KlikKiri()]

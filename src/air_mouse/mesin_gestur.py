@@ -9,11 +9,13 @@ _DURASI_BADGE_DOUBLE_CLICK_MS = 500
 _BATAS_DT_SCROLL_MS = 150
 _AMBANG_AKUMULATOR_SCROLL = 24.0
 _MARGIN_LEPAS_DRAG_INSTAN = 0.06
+_BATAS_BEDA_Z_CUBIT_LURUS = 0.38
+_BATAS_BEDA_Z_CUBIT_MAKS = 0.45
 _JENDELA_RIWAYAT_CUBIT_MS = 220
 _JENDELA_ROLLBACK_CUBIT_MS = 200
 _JENDELA_DETEKSI_MENUTUP_MS = 140
 _MAKS_DURASI_FREEZE_MENUTUP_MS = 180
-_AMBANG_ZONA_MENUTUP = 0.62
+_AMBANG_ZONA_MENUTUP = 0.58
 _DELTA_RASIO_MENUTUP = 0.14
 _DELTA_RASIO_ROLLBACK = 0.12
 _TOLERANSI_PUNCAK_ROLLBACK = 0.06
@@ -55,8 +57,6 @@ class DataTangan:
     statusJari: StatusJari
     waktuMs: int
     rasioAspek: float = 1.0
-    titikDunia: tuple[tuple[float, float, float], ...] | None = None
-    skalaTelapakDunia: float | None = None
 
 
 @dataclass(frozen=True)
@@ -150,26 +150,40 @@ def _jarak3D(
     )
 
 
-def _ambilGeometri3D(
-    dataTangan: DataTangan,
-) -> tuple[tuple[tuple[float, float, float], ...], float, float]:
-    # prioritaskan landmark dunia 3D agar gestur akurat saat tangan menghadap kamera
+def _selisihKedalamanNorm(
+    titikA: tuple[float, float, float],
+    titikB: tuple[float, float, float],
+    skalaTelapak: float,
+    rasioAspek: float,
+) -> float:
     if (
-        dataTangan.titikDunia is not None
-        and len(dataTangan.titikDunia) >= 21
-        and dataTangan.skalaTelapakDunia is not None
-        and math.isfinite(dataTangan.skalaTelapakDunia)
-        and dataTangan.skalaTelapakDunia > _BATAS_SKALA_TELAPAK_MIN
+        skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN
+        or not math.isfinite(titikA[2])
+        or not math.isfinite(titikB[2])
     ):
-        semuaFinite = True
-        for indeks in (0, 4, 5, 6, 8, 9, 10, 12):
-            titik = dataTangan.titikDunia[indeks]
-            if not (math.isfinite(titik[0]) and math.isfinite(titik[1]) and math.isfinite(titik[2])):
-                semuaFinite = False
-                break
-        if semuaFinite:
-            return (dataTangan.titikDunia, dataTangan.skalaTelapakDunia, 1.0)
-    return (dataTangan.titikLandmark, dataTangan.skalaTelapak, dataTangan.rasioAspek)
+        return 0.0
+    return (abs(titikA[2] - titikB[2]) * rasioAspek) / skalaTelapak
+
+
+def _apakahTerpisahKedalaman(
+    titikJempol: tuple[float, float, float],
+    titikUjung: tuple[float, float, float],
+    skalaTelapak: float,
+    rasioAspek: float,
+    jariLurus: bool = False,
+) -> bool:
+    if (
+        skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN
+        or not math.isfinite(titikJempol[2])
+        or not math.isfinite(titikUjung[2])
+    ):
+        return False
+    # cegah klik/drag palsu saat jari menunjuk jauh di depan jempol ke arah kamera
+    if jariLurus:
+        majuKeKamera = ((titikJempol[2] - titikUjung[2]) * rasioAspek) / skalaTelapak
+        if majuKeKamera > _BATAS_BEDA_Z_CUBIT_LURUS:
+            return True
+    return _selisihKedalamanNorm(titikJempol, titikUjung, skalaTelapak, rasioAspek) > _BATAS_BEDA_Z_CUBIT_MAKS
 
 
 def _jarakPx(titikA: tuple[int, int], titikB: tuple[int, int]) -> float:
@@ -205,9 +219,15 @@ def _apakahPosturGerak(statusJari: StatusJari) -> bool:
 def _apakahCubitKiriValid(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
+    skalaTelapak: float = 0.0,
+    telunjukLurus: bool = False,
 ) -> bool:
+    if _apakahTerpisahKedalaman(
+        landmark[4], landmark[8], skalaTelapak, rasioAspek, jariLurus=telunjukLurus
+    ):
+        return False
     # pastikan jempol menuju ujung telunjuk dan ujung telunjuk tidak terlipat ke dalam telapak
-    jarakUjung = _jarak3D(landmark[4], landmark[8], rasioAspek)
+    jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
     jarakSendi = _jarak3D(landmark[4], landmark[6], rasioAspek)
     if jarakUjung > (jarakSendi * 1.15):
         return False
@@ -220,9 +240,12 @@ def _apakahCubitKiriValid(
 def _apakahPosturDragValid(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
+    skalaTelapak: float = 0.0,
 ) -> bool:
+    if _selisihKedalamanNorm(landmark[4], landmark[8], skalaTelapak, rasioAspek) > 0.40:
+        return False
     # pastikan tangan tetap dalam postur cubit jempol-telunjuk bukan tergenggam
-    jarakUjung = _jarak3D(landmark[4], landmark[8], rasioAspek)
+    jarakUjung = _jarak2D(landmark[4], landmark[8], rasioAspek)
     jarakSendi = _jarak3D(landmark[4], landmark[6], rasioAspek)
     if jarakUjung > (jarakSendi * 1.15):
         return False
@@ -234,15 +257,14 @@ def _apakahPosturDragValid(
 def _apakahTengahTerbukaUntukCubit(
     landmark: tuple[tuple[float, float, float], ...],
     rasioAspek: float,
+    skalaTelapak: float = 0.0,
 ) -> bool:
+    if _selisihKedalamanNorm(landmark[4], landmark[12], skalaTelapak, rasioAspek) > _BATAS_BEDA_Z_CUBIT_MAKS:
+        return False
     # jari tengah tidak terlipat penuh ke dalam telapak agar kepalan tidak memicu klik kanan
     jarakUjung = _jarak3D(landmark[12], landmark[0], rasioAspek)
     jarakSendi = _jarak3D(landmark[10], landmark[0], rasioAspek)
-    if jarakUjung <= (jarakSendi * 0.88):
-        return False
-    jarakTipKeJempol = _jarak3D(landmark[4], landmark[12], rasioAspek)
-    jarakPipKeJempol = _jarak3D(landmark[4], landmark[10], rasioAspek)
-    return jarakTipKeJempol <= (jarakPipKeJempol * 1.20)
+    return jarakUjung > (jarakSendi * 0.88)
 
 
 def _apakahTelapakTerbuka(statusJari: StatusJari) -> bool:
@@ -404,13 +426,13 @@ class MesinGestur:
 
     def _apakahSedangMenutupCubit(
         self,
-        landmarkGeo: tuple[tuple[float, float, float], ...],
-        aspekGeo: float,
+        landmark: tuple[tuple[float, float, float], ...],
         rasioCubitKiri: float,
         pusatTelapak: tuple[float, float],
         skalaTelapak: float,
         rasioAspek: float,
         waktuMs: int,
+        telunjukLurus: bool = False,
     ) -> bool:
         batasGeser = skalaTelapak * _BATAS_GESER_TELAPAK_FREEZE
         if self._waktuMulaiFreezeMenutupMs is not None:
@@ -425,7 +447,9 @@ class MesinGestur:
             )
             if (
                 durasiFreeze >= _MAKS_DURASI_FREEZE_MENUTUP_MS
-                or not _apakahCubitKiriValid(landmarkGeo, aspekGeo)
+                or not _apakahCubitKiriValid(
+                    landmark, rasioAspek, skalaTelapak, telunjukLurus=telunjukLurus
+                )
                 or rasioCubitKiri > _AMBANG_ZONA_MENUTUP
                 or batalCubit
                 or telapakBergeser
@@ -443,7 +467,9 @@ class MesinGestur:
             self._posisiKursorTerakhir is None
             or not self._riwayatGerak
             or rasioCubitKiri > _AMBANG_ZONA_MENUTUP
-            or not _apakahCubitKiriValid(landmarkGeo, aspekGeo)
+            or not _apakahCubitKiriValid(
+                landmark, rasioAspek, skalaTelapak, telunjukLurus=telunjukLurus
+            )
         ):
             return False
 
@@ -635,19 +661,12 @@ class MesinGestur:
         dataValid = _apakahDataTanganValid(dataTangan)
         if dataValid:
             assert dataTangan is not None
+            landmark = dataTangan.titikLandmark
             rasioAspek = dataTangan.rasioAspek
-            landmarkGeo, skalaGeo, aspekGeo = _ambilGeometri3D(dataTangan)
-            rasioCubitKiri: float | None = (
-                _jarak3D(landmarkGeo[4], landmarkGeo[8], aspekGeo) / skalaGeo
-            )
-            rasioCubitKanan: float | None = (
-                _jarak3D(landmarkGeo[4], landmarkGeo[12], aspekGeo) / skalaGeo
-            )
+            rasioCubitKiri: float | None = _jarak2D(landmark[4], landmark[8], rasioAspek) / dataTangan.skalaTelapak
+            rasioCubitKanan: float | None = _jarak2D(landmark[4], landmark[12], rasioAspek) / dataTangan.skalaTelapak
         else:
             rasioAspek = 1.0
-            landmarkGeo = ()
-            skalaGeo = 1.0
-            aspekGeo = 1.0
             rasioCubitKiri = None
             rasioCubitKanan = None
 
@@ -709,7 +728,7 @@ class MesinGestur:
             self._waktuMulaiTelapakPauseMs = None
             self._wajibLepasTelapakPause = False
             lepasJelas = (
-                (not _apakahPosturDragValid(landmarkGeo, aspekGeo))
+                (not _apakahPosturDragValid(landmark, rasioAspek, dataTangan.skalaTelapak))
                 or (rasioCubitKiri >= (self._config.ambangDragKeluar + _MARGIN_LEPAS_DRAG_INSTAN))
             )
             if lepasJelas:
@@ -813,7 +832,13 @@ class MesinGestur:
             self._waktuTogglePauseTerakhirMs = waktuMs
             return self._buatHasil(StatusGestur.PAUSE, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
 
-        cubitKiriTerpenuhi = _apakahCubitKiriValid(landmarkGeo, aspekGeo) and (
+        cubitKiriValid = _apakahCubitKiriValid(
+            landmark,
+            rasioAspek,
+            dataTangan.skalaTelapak,
+            telunjukLurus=statusJari.telunjukLurus,
+        )
+        cubitKiriTerpenuhi = cubitKiriValid and (
             rasioCubitKiri <= self._config.ambangCubitMasuk
             or (
                 self._waktuMulaiKonfirmasiCubitKiriMs is not None
@@ -972,7 +997,7 @@ class MesinGestur:
             )
 
         # zona pre-cubit membekukan kursor sebelum jari telunjuk menyentuh jempol
-        if rasioCubitKiri <= self._config.ambangPreCubit and _apakahCubitKiriValid(landmarkGeo, aspekGeo):
+        if rasioCubitKiri <= self._config.ambangPreCubit and cubitKiriValid:
             self._waktuMulaiKonfirmasiKlikKananMs = None
             return self._masukAtauPertahankanSiapCubit(
                 posisiLayar,
@@ -986,11 +1011,11 @@ class MesinGestur:
 
         if (
             rasioCubitKanan <= self._config.ambangKlikKananMasuk
-            and rasioCubitKiri > self._config.ambangPreCubit
+            and (rasioCubitKiri > self._config.ambangPreCubit or not cubitKiriValid)
             and statusJari.telunjukLurus
             and not statusJari.manisLurus
             and not statusJari.kelingkingLurus
-            and _apakahTengahTerbukaUntukCubit(landmarkGeo, aspekGeo)
+            and _apakahTengahTerbukaUntukCubit(landmark, rasioAspek, dataTangan.skalaTelapak)
         ):
             self._anchorCubit = None
             self._waktuMulaiCubitMs = None
@@ -1019,13 +1044,13 @@ class MesinGestur:
             ):
                 return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             if self._apakahSedangMenutupCubit(
-                landmarkGeo,
-                aspekGeo,
+                landmark,
                 rasioCubitKiri,
                 pusatTelapak,
                 dataTangan.skalaTelapak,
                 rasioAspek,
                 waktuMs,
+                telunjukLurus=statusJari.telunjukLurus,
             ):
                 return self._buatHasil(StatusGestur.GERAK, [], rasioCubitKiri, rasioCubitKanan, waktuMs)
             perintahGerak: list[PerintahAksi] = []

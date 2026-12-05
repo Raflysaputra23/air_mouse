@@ -12,12 +12,12 @@ def test_default_config_sesuai_spec():
     assert cfg.minCutoff == 0.55
     assert cfg.beta == 0.007
     assert cfg.deadzoneKursorPx == 3.5
-    assert cfg.ambangPreCubit == 0.33
-    assert cfg.ambangCubitMasuk == 0.26
-    assert cfg.ambangCubitKeluar == 0.31
-    assert cfg.ambangDragKeluar == 0.33
-    assert cfg.ambangKlikKananMasuk == 0.26
-    assert cfg.ambangKlikKananKeluar == 0.34
+    assert cfg.ambangPreCubit == 0.29
+    assert cfg.ambangCubitMasuk == 0.23
+    assert cfg.ambangCubitKeluar == 0.28
+    assert cfg.ambangDragKeluar == 0.29
+    assert cfg.ambangKlikKananMasuk == 0.25
+    assert cfg.ambangKlikKananKeluar == 0.32
     assert cfg.durasiDragMs == 360
     assert cfg.durasiKonfirmasiLepasDragMs == 40
     assert cfg.durasiKonfirmasiCubitMs == 20

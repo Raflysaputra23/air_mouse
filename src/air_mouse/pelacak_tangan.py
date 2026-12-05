@@ -21,10 +21,6 @@ URL_MODEL_RESMI: str = (
 _RASIO_JARI_LURUS = 1.18
 _RASIO_TIP_TERHADAP_DIP = 1.02
 _COS_MIN_LURUS_PIP = 0.65
-_RASIO_JARI_LURUS_3D_PIP = 1.50
-_RASIO_JARI_LURUS_3D_DIP = 1.10
-_RASIO_JARI_LURUS_3D_MCP = 1.05
-_COS_MIN_LURUS_DIP_3D = 0.55
 _RASIO_JEMPOL_JAUH_TELUNJUK = 0.25
 _COS_MIN_JEMPOL_LURUS = 0.25
 _COS_MIN_TELAPAK_TEGAK = 0.72
@@ -101,97 +97,6 @@ def _jarak3DAspek(
     )
 
 
-def _ekstrakDaftarTitik(titikLandmark: Sequence[Any]) -> list[tuple[float, float, float]] | None:
-    if len(titikLandmark) < 21:
-        return None
-    daftarTitik: list[tuple[float, float, float]] = []
-    for titik in titikLandmark[:21]:
-        koordinat = _ambilKoordinatTitik(titik)
-        if koordinat is None:
-            return None
-        x, y, z = koordinat
-        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
-            return None
-        daftarTitik.append((x, y, z))
-    return daftarTitik
-
-
-def _hitungSkalaTelapak3D(daftarTitik: Sequence[tuple[float, float, float]]) -> float:
-    panjangTelapak = _jarak3DAspek(daftarTitik[9], daftarTitik[0], 1.0)
-    lebarTelapak = _jarak3DAspek(daftarTitik[5], daftarTitik[17], 1.0)
-    return max(panjangTelapak, lebarTelapak)
-
-
-def _apakahJariLurus3D(
-    pergelangan: Any,
-    sendiMcp: Any,
-    sendiPip: Any,
-    sendiDip: Any,
-    ujungJari: Any,
-) -> bool:
-    # evaluasi kelurusan jari berbasis koordinat 3D agar kebal terhadap arah hadap kamera
-    titikPergelangan = _ambilKoordinatTitik(pergelangan)
-    titikMcp = _ambilKoordinatTitik(sendiMcp)
-    titikPip = _ambilKoordinatTitik(sendiPip)
-    titikDip = _ambilKoordinatTitik(sendiDip)
-    titikTip = _ambilKoordinatTitik(ujungJari)
-    if (
-        titikPergelangan is None
-        or titikMcp is None
-        or titikPip is None
-        or titikDip is None
-        or titikTip is None
-    ):
-        return False
-
-    for titik in (titikPergelangan, titikMcp, titikPip, titikDip, titikTip):
-        if not (math.isfinite(titik[0]) and math.isfinite(titik[1]) and math.isfinite(titik[2])):
-            return False
-
-    jarakPipMcp = _jarak3DAspek(titikPip, titikMcp)
-    jarakDipMcp = _jarak3DAspek(titikDip, titikMcp)
-    jarakTipMcp = _jarak3DAspek(titikTip, titikMcp)
-    if jarakPipMcp <= _BATAS_JARAK_PIP_MIN or jarakDipMcp <= _BATAS_JARAK_PIP_MIN:
-        return False
-    if (
-        jarakTipMcp <= (jarakPipMcp * _RASIO_JARI_LURUS_3D_PIP)
-        or jarakTipMcp <= (jarakDipMcp * _RASIO_JARI_LURUS_3D_DIP)
-    ):
-        return False
-
-    jarakMcpWrist = _jarak3DAspek(titikMcp, titikPergelangan)
-    jarakTipWrist = _jarak3DAspek(titikTip, titikPergelangan)
-    if jarakMcpWrist <= _BATAS_JARAK_PIP_MIN or jarakTipWrist <= (jarakMcpWrist * _RASIO_JARI_LURUS_3D_MCP):
-        return False
-
-    v1x = titikPip[0] - titikMcp[0]
-    v1y = titikPip[1] - titikMcp[1]
-    v1z = titikPip[2] - titikMcp[2]
-    v2x = titikTip[0] - titikPip[0]
-    v2y = titikTip[1] - titikPip[1]
-    v2z = titikTip[2] - titikPip[2]
-    panjang1 = math.hypot(v1x, v1y, v1z)
-    panjang2 = math.hypot(v2x, v2y, v2z)
-    if panjang1 <= _BATAS_JARAK_PIP_MIN or panjang2 <= _BATAS_JARAK_PIP_MIN:
-        return False
-    cosPip = ((v1x * v2x) + (v1y * v2y) + (v1z * v2z)) / (panjang1 * panjang2)
-    if cosPip < _COS_MIN_LURUS_PIP:
-        return False
-
-    u1x = titikDip[0] - titikPip[0]
-    u1y = titikDip[1] - titikPip[1]
-    u1z = titikDip[2] - titikPip[2]
-    u2x = titikTip[0] - titikDip[0]
-    u2y = titikTip[1] - titikDip[1]
-    u2z = titikTip[2] - titikDip[2]
-    panjangU1 = math.hypot(u1x, u1y, u1z)
-    panjangU2 = math.hypot(u2x, u2y, u2z)
-    if panjangU1 <= _BATAS_JARAK_PIP_MIN or panjangU2 <= _BATAS_JARAK_PIP_MIN:
-        return False
-    cosDip = ((u1x * u2x) + (u1y * u2y) + (u1z * u2z)) / (panjangU1 * panjangU2)
-    return cosDip >= _COS_MIN_LURUS_DIP_3D
-
-
 def _apakahJariLurus(
     pergelangan: Any,
     sendiMcp: Any,
@@ -199,6 +104,7 @@ def _apakahJariLurus(
     sendiDip: Any,
     ujungJari: Any,
     rasioAspek: float = 1.0,
+    skalaTelapak: float = 0.0,
 ) -> bool:
     titikPergelangan = _ambilKoordinatTitik(pergelangan)
     titikMcp = _ambilKoordinatTitik(sendiMcp)
@@ -218,27 +124,62 @@ def _apakahJariLurus(
         if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
 
-    jarakPip = _jarak2DAspek(titikPip, titikPergelangan, rasioAspek)
-    jarakDip = _jarak2DAspek(titikDip, titikPergelangan, rasioAspek)
-    jarakTip = _jarak2DAspek(titikTip, titikPergelangan, rasioAspek)
-    if not (math.isfinite(jarakPip) and math.isfinite(jarakDip) and math.isfinite(jarakTip)):
-        return False
-    if jarakPip <= _BATAS_JARAK_PIP_MIN or jarakDip <= _BATAS_JARAK_PIP_MIN:
-        return False
-    if jarakTip <= (jarakPip * _RASIO_JARI_LURUS) or jarakTip <= (jarakDip * _RASIO_TIP_TERHADAP_DIP):
-        return False
-
-    # pastikan sendi PIP tidak menekuk agar jari setengah kepal tidak terbaca lurus
     v1x = (titikPip[0] - titikMcp[0]) * rasioAspek
     v1y = titikPip[1] - titikMcp[1]
     v2x = (titikTip[0] - titikPip[0]) * rasioAspek
     v2y = titikTip[1] - titikPip[1]
+
+    jarakPip = _jarak2DAspek(titikPip, titikPergelangan, rasioAspek)
+    jarakDip = _jarak2DAspek(titikDip, titikPergelangan, rasioAspek)
+    jarakTip = _jarak2DAspek(titikTip, titikPergelangan, rasioAspek)
     panjang1 = math.hypot(v1x, v1y)
     panjang2 = math.hypot(v2x, v2y)
-    if panjang1 <= _BATAS_JARAK_PIP_MIN or panjang2 <= _BATAS_JARAK_PIP_MIN:
-        return False
-    cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
-    return cosSudut >= _COS_MIN_LURUS_PIP
+    if (
+        math.isfinite(jarakPip)
+        and math.isfinite(jarakDip)
+        and math.isfinite(jarakTip)
+        and jarakPip > _BATAS_JARAK_PIP_MIN
+        and jarakDip > _BATAS_JARAK_PIP_MIN
+        and jarakTip > (jarakPip * _RASIO_JARI_LURUS)
+        and jarakTip > (jarakDip * _RASIO_TIP_TERHADAP_DIP)
+        and panjang1 > _BATAS_JARAK_PIP_MIN
+        and panjang2 > _BATAS_JARAK_PIP_MIN
+    ):
+        # pastikan sendi PIP tidak menekuk agar jari setengah kepal tidak terbaca lurus
+        cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
+        if cosSudut >= _COS_MIN_LURUS_PIP:
+            return True
+
+    # penyelamatan khusus jari menunjuk lurus ke depan kamera lewat urutan kedalaman Z
+    if (
+        skalaTelapak > _BATAS_SKALA_TELAPAK_MIN
+        and math.isfinite(titikMcp[2])
+        and math.isfinite(titikPip[2])
+        and math.isfinite(titikDip[2])
+        and math.isfinite(titikTip[2])
+        and (titikTip[2] < titikDip[2] < titikPip[2] < titikMcp[2])
+        and ((titikMcp[2] - titikTip[2]) * rasioAspek) >= (skalaTelapak * 0.28)
+    ):
+        jarakPipMcp3D = _jarak3DAspek(titikPip, titikMcp, rasioAspek)
+        jarakDipMcp3D = _jarak3DAspek(titikDip, titikMcp, rasioAspek)
+        jarakTipMcp3D = _jarak3DAspek(titikTip, titikMcp, rasioAspek)
+        v1z = (titikPip[2] - titikMcp[2]) * rasioAspek
+        v2z = (titikTip[2] - titikPip[2]) * rasioAspek
+        panjang1_3D = math.hypot(v1x, v1y, v1z)
+        panjang2_3D = math.hypot(v2x, v2y, v2z)
+        if (
+            jarakPipMcp3D > _BATAS_JARAK_PIP_MIN
+            and jarakDipMcp3D > _BATAS_JARAK_PIP_MIN
+            and jarakTipMcp3D > (jarakPipMcp3D * 1.45)
+            and jarakTipMcp3D > (jarakDipMcp3D * 1.08)
+            and panjang1_3D > _BATAS_JARAK_PIP_MIN
+            and panjang2_3D > _BATAS_JARAK_PIP_MIN
+        ):
+            cos3D = ((v1x * v2x) + (v1y * v2y) + (v1z * v2z)) / (panjang1_3D * panjang2_3D)
+            if cos3D >= _COS_MIN_LURUS_PIP:
+                return True
+
+    return False
 
 
 def _apakahJempolLurus(
@@ -265,15 +206,15 @@ def _apakahJempolLurus(
         return False
 
     for titik in (titikMcp, titikIp, titikTip, titikTelunjukMcp, titikKelingkingMcp):
-        if not (math.isfinite(titik[0]) and math.isfinite(titik[1]) and math.isfinite(titik[2])):
+        if not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
 
     if not math.isfinite(skalaTelapak) or skalaTelapak <= _BATAS_SKALA_TELAPAK_MIN:
         return False
 
-    jarakTipKeKelingking = _jarak3DAspek(titikTip, titikKelingkingMcp, rasioAspek)
-    jarakIpKeKelingking = _jarak3DAspek(titikIp, titikKelingkingMcp, rasioAspek)
-    jarakTipKeTelunjuk = _jarak3DAspek(titikTip, titikTelunjukMcp, rasioAspek)
+    jarakTipKeKelingking = _jarak2DAspek(titikTip, titikKelingkingMcp, rasioAspek)
+    jarakIpKeKelingking = _jarak2DAspek(titikIp, titikKelingkingMcp, rasioAspek)
+    jarakTipKeTelunjuk = _jarak2DAspek(titikTip, titikTelunjukMcp, rasioAspek)
     if not (
         math.isfinite(jarakTipKeKelingking)
         and math.isfinite(jarakIpKeKelingking)
@@ -288,15 +229,13 @@ def _apakahJempolLurus(
     # pastikan ruas jempol tidak tertekuk ke arah telapak
     v1x = (titikIp[0] - titikMcp[0]) * rasioAspek
     v1y = titikIp[1] - titikMcp[1]
-    v1z = (titikIp[2] - titikMcp[2]) * rasioAspek
     v2x = (titikTip[0] - titikIp[0]) * rasioAspek
     v2y = titikTip[1] - titikIp[1]
-    v2z = (titikTip[2] - titikIp[2]) * rasioAspek
-    panjang1 = math.hypot(v1x, v1y, v1z)
-    panjang2 = math.hypot(v2x, v2y, v2z)
+    panjang1 = math.hypot(v1x, v1y)
+    panjang2 = math.hypot(v2x, v2y)
     if panjang1 <= _BATAS_JARAK_PIP_MIN or panjang2 <= _BATAS_JARAK_PIP_MIN:
         return False
-    cosSudut = ((v1x * v2x) + (v1y * v2y) + (v1z * v2z)) / (panjang1 * panjang2)
+    cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
     return cosSudut >= _COS_MIN_JEMPOL_LURUS
 
 
@@ -578,27 +517,27 @@ def _apakahTanganMenggenggam(
     titikTerpilih: dict[int, tuple[float, float, float]] = {}
     for indeks in (0, 4, 5, 6, 8, 10, 11, 12, 14, 16, 17, 18, 20):
         titik = _ambilKoordinatTitik(titikLandmark[indeks])
-        if titik is None or not (math.isfinite(titik[0]) and math.isfinite(titik[1]) and math.isfinite(titik[2])):
+        if titik is None or not (math.isfinite(titik[0]) and math.isfinite(titik[1])):
             return False
         titikTerpilih[indeks] = titik
 
-    lebarTelapak = _jarak3DAspek(titikTerpilih[5], titikTerpilih[17], rasioAspek)
+    lebarTelapak = _jarak2DAspek(titikTerpilih[5], titikTerpilih[17], rasioAspek)
     skalaEfektif = max(skalaTelapak, lebarTelapak) if math.isfinite(lebarTelapak) else skalaTelapak
     if not math.isfinite(skalaEfektif) or skalaEfektif <= _BATAS_SKALA_TELAPAK_MIN:
         return False
 
     pergelangan = titikTerpilih[0]
     for indeksPip, indeksTip in ((6, 8), (10, 12), (14, 16), (18, 20)):
-        jarakPip = _jarak3DAspek(titikTerpilih[indeksPip], pergelangan, rasioAspek)
-        jarakTip = _jarak3DAspek(titikTerpilih[indeksTip], pergelangan, rasioAspek)
+        jarakPip = _jarak2DAspek(titikTerpilih[indeksPip], pergelangan, rasioAspek)
+        jarakTip = _jarak2DAspek(titikTerpilih[indeksTip], pergelangan, rasioAspek)
         rasioMaks = _RASIO_KEPAL_TELUNJUK_PIP if indeksTip == 8 else _RASIO_KEPAL_TIP_PIP
         if jarakTip > (jarakPip * rasioMaks):
             return False
 
-    jarakTelunjukTengah = _jarak3DAspek(titikTerpilih[8], titikTerpilih[12], rasioAspek)
-    jarakTelunjukWrist = _jarak3DAspek(titikTerpilih[8], pergelangan, rasioAspek)
-    jarakTengahWrist = _jarak3DAspek(titikTerpilih[12], pergelangan, rasioAspek)
-    jarakTelunjukMcpWrist = _jarak3DAspek(titikTerpilih[5], pergelangan, rasioAspek)
+    jarakTelunjukTengah = _jarak2DAspek(titikTerpilih[8], titikTerpilih[12], rasioAspek)
+    jarakTelunjukWrist = _jarak2DAspek(titikTerpilih[8], pergelangan, rasioAspek)
+    jarakTengahWrist = _jarak2DAspek(titikTerpilih[12], pergelangan, rasioAspek)
+    jarakTelunjukMcpWrist = _jarak2DAspek(titikTerpilih[5], pergelangan, rasioAspek)
 
     # bedakan kepalan penuh (telunjuk sejajar kepalan atau jempol menutup telapak) dari cubit klik kiri
     barisanKepalRapat = (
@@ -606,20 +545,28 @@ def _apakahTanganMenggenggam(
         and jarakTelunjukWrist <= (jarakTengahWrist * _RASIO_KEPAL_TELUNJUK_TERHADAP_TENGAH)
     )
     jarakJempolKeTengah = min(
-        _jarak3DAspek(titikTerpilih[4], titikTerpilih[10], rasioAspek),
-        _jarak3DAspek(titikTerpilih[4], titikTerpilih[11], rasioAspek),
+        _jarak2DAspek(titikTerpilih[4], titikTerpilih[10], rasioAspek),
+        _jarak2DAspek(titikTerpilih[4], titikTerpilih[11], rasioAspek),
     )
     jempolMelintangKepal = (
         jarakTelunjukWrist <= (jarakTelunjukMcpWrist * _RASIO_KEPAL_TELUNJUK_MCP)
         and jarakJempolKeTengah <= (skalaEfektif * _RASIO_KEPAL_JEMPOL_TENGAH)
     )
+    # cubit atau telunjuk yang menjulur ke depan kamera bukan kepalan penuh
+    if (
+        math.isfinite(titikTerpilih[8][2])
+        and math.isfinite(titikTerpilih[6][2])
+        and math.isfinite(titikTerpilih[12][2])
+        and ((titikTerpilih[6][2] - titikTerpilih[8][2]) * rasioAspek) > (skalaEfektif * 0.08)
+        and ((titikTerpilih[12][2] - titikTerpilih[8][2]) * rasioAspek) > (skalaEfektif * 0.08)
+    ):
+        return False
     return barisanKepalRapat or jempolMelintangKepal
 
 
 def hitungStatusJari(
     titikLandmark: Sequence[tuple[float, float, float]],
     rasioAspek: float = 1.0,
-    titikDunia: Sequence[Any] | None = None,
 ) -> StatusJari:
     if len(titikLandmark) < 21:
         return StatusJari(
@@ -664,61 +611,25 @@ def hitungStatusJari(
     # gunakan ukuran terbesar antara panjang dan lebar telapak agar konsisten saat tangan miring
     skalaTelapak = max(panjangTelapak, lebarTelapak)
 
-    daftarDunia = _ekstrakDaftarTitik(titikDunia) if titikDunia is not None else None
-    skalaDunia = _hitungSkalaTelapak3D(daftarDunia) if daftarDunia is not None else 0.0
-    pakaiDunia3D = (
-        daftarDunia is not None
-        and math.isfinite(skalaDunia)
-        and skalaDunia > _BATAS_SKALA_TELAPAK_MIN
+    telunjukLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek, skalaTelapak
+    )
+    tengahLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek, skalaTelapak
+    )
+    manisLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek, skalaTelapak
+    )
+    kelingkingLurus = _apakahJariLurus(
+        pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek, skalaTelapak
     )
 
-    if pakaiDunia3D:
-        assert daftarDunia is not None
-        pergelangan3D = daftarDunia[0]
-        telunjukLurus = _apakahJariLurus3D(
-            pergelangan3D, daftarDunia[5], daftarDunia[6], daftarDunia[7], daftarDunia[8]
-        )
-        tengahLurus = _apakahJariLurus3D(
-            pergelangan3D, daftarDunia[9], daftarDunia[10], daftarDunia[11], daftarDunia[12]
-        )
-        manisLurus = _apakahJariLurus3D(
-            pergelangan3D, daftarDunia[13], daftarDunia[14], daftarDunia[15], daftarDunia[16]
-        )
-        kelingkingLurus = _apakahJariLurus3D(
-            pergelangan3D, daftarDunia[17], daftarDunia[18], daftarDunia[19], daftarDunia[20]
-        )
-        jempolLurus = _apakahJempolLurus(
-            daftarDunia[2],
-            daftarDunia[3],
-            daftarDunia[4],
-            daftarDunia[5],
-            daftarDunia[17],
-            skalaDunia,
-            1.0,
-        )
-        menggenggam = _apakahTanganMenggenggam(
-            daftarDunia,
-            skalaDunia,
-            telunjukLurus,
-            tengahLurus,
-            manisLurus,
-            kelingkingLurus,
-            1.0,
-        )
-    else:
-        telunjukLurus = _apakahJariLurus(
-            pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek
-        )
-        tengahLurus = _apakahJariLurus(
-            pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek
-        )
-        manisLurus = _apakahJariLurus(
-            pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek
-        )
-        kelingkingLurus = _apakahJariLurus(
-            pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek
-        )
-        jempolLurus = _apakahJempolLurus(
+    return StatusJari(
+        telunjukLurus=telunjukLurus,
+        tengahLurus=tengahLurus,
+        manisLurus=manisLurus,
+        kelingkingLurus=kelingkingLurus,
+        jempolLurus=_apakahJempolLurus(
             titikLandmark[2],
             titikLandmark[3],
             titikLandmark[4],
@@ -726,8 +637,13 @@ def hitungStatusJari(
             titikLandmark[17],
             skalaTelapak,
             rasioAspek,
-        )
-        menggenggam = _apakahTanganMenggenggam(
+        ),
+        telapakTerangkat=_apakahTelapakTerbukaTerangkat(
+            titikLandmark,
+            skalaTelapak,
+            rasioAspek,
+        ),
+        menggenggam=_apakahTanganMenggenggam(
             titikLandmark,
             skalaTelapak,
             telunjukLurus,
@@ -735,20 +651,7 @@ def hitungStatusJari(
             manisLurus,
             kelingkingLurus,
             rasioAspek,
-        )
-
-    return StatusJari(
-        telunjukLurus=telunjukLurus,
-        tengahLurus=tengahLurus,
-        manisLurus=manisLurus,
-        kelingkingLurus=kelingkingLurus,
-        jempolLurus=jempolLurus,
-        telapakTerangkat=_apakahTelapakTerbukaTerangkat(
-            titikLandmark,
-            skalaTelapak,
-            rasioAspek,
         ),
-        menggenggam=menggenggam,
     )
 
 
@@ -756,7 +659,6 @@ def ekstrakDataTangan(
     titikLandmark: Sequence[tuple[float, float, float]],
     waktuMs: int,
     rasioAspek: float = 1.0,
-    titikDuniaMentah: Sequence[Any] | None = None,
 ) -> DataTangan | None:
     if isinstance(rasioAspek, bool) or not isinstance(rasioAspek, (int, float)):
         return None
@@ -764,9 +666,18 @@ def ekstrakDataTangan(
     if not math.isfinite(rasioFloat) or rasioFloat <= 0.0:
         return None
 
-    daftarTitik = _ekstrakDaftarTitik(titikLandmark)
-    if daftarTitik is None:
+    if len(titikLandmark) < 21:
         return None
+
+    daftarTitik: list[tuple[float, float, float]] = []
+    for titik in titikLandmark[:21]:
+        koordinat = _ambilKoordinatTitik(titik)
+        if koordinat is None:
+            return None
+        x, y, z = koordinat
+        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+            return None
+        daftarTitik.append((x, y, z))
 
     jarakPergelanganTengah = _jarak2DAspek(daftarTitik[9], daftarTitik[0], rasioFloat)
     if not math.isfinite(jarakPergelanganTengah) or jarakPergelanganTengah <= _BATAS_SKALA_TELAPAK_MIN:
@@ -774,25 +685,13 @@ def ekstrakDataTangan(
     lebarTelapak = _jarak2DAspek(daftarTitik[5], daftarTitik[17], rasioFloat)
     skalaTelapak = max(jarakPergelanganTengah, lebarTelapak) if math.isfinite(lebarTelapak) else jarakPergelanganTengah
 
-    titikDuniaTuple: tuple[tuple[float, float, float], ...] | None = None
-    skalaTelapakDunia: float | None = None
-    if titikDuniaMentah is not None:
-        daftarDunia = _ekstrakDaftarTitik(titikDuniaMentah)
-        if daftarDunia is not None:
-            skalaDunia = _hitungSkalaTelapak3D(daftarDunia)
-            if math.isfinite(skalaDunia) and skalaDunia > _BATAS_SKALA_TELAPAK_MIN:
-                titikDuniaTuple = tuple(daftarDunia)
-                skalaTelapakDunia = skalaDunia
-
-    statusJari = hitungStatusJari(daftarTitik, rasioFloat, titikDunia=titikDuniaTuple)
+    statusJari = hitungStatusJari(daftarTitik, rasioFloat)
     return DataTangan(
         titikLandmark=tuple(daftarTitik),
         skalaTelapak=skalaTelapak,
         statusJari=statusJari,
         waktuMs=int(waktuMs),
         rasioAspek=rasioFloat,
-        titikDunia=titikDuniaTuple,
-        skalaTelapakDunia=skalaTelapakDunia,
     )
 
 
@@ -942,17 +841,10 @@ class PelacakTangan:
 
         hasil = self._detector.detect_for_video(mpImage, waktuKirim)
         daftarTangan = getattr(hasil, "hand_landmarks", None) or []
-        daftarDunia = getattr(hasil, "hand_world_landmarks", None) or []
 
         daftarKandidat: list[tuple[DataTangan, tuple[float, float], str | None]] = []
         for indeks, tanganMentah in enumerate(daftarTangan):
-            duniaMentah = daftarDunia[indeks] if indeks < len(daftarDunia) else None
-            dataTangan = ekstrakDataTangan(
-                tanganMentah,
-                waktuKirim,
-                rasioAspek,
-                titikDuniaMentah=duniaMentah,
-            )
+            dataTangan = ekstrakDataTangan(tanganMentah, waktuKirim, rasioAspek)
             if dataTangan is None:
                 continue
             pusatTelapak = _hitungPusatTelapak(dataTangan.titikLandmark)
