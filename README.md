@@ -1,0 +1,107 @@
+# Air Mouse
+
+Aplikasi desktop Windows untuk mengendalikan kursor mouse melalui webcam menggunakan MediaPipe Tasks (`HandLandmarker`), One-Euro Filter 2D, dan Win32 `SendInput`.
+
+## Prasyarat
+
+- Windows 10 atau Windows 11 (64-bit) dengan webcam aktif.
+- [uv](https://docs.astral.sh/uv/) terpasang pada sistem (Python 3.12 diatur melalui `.python-version`).
+- Koneksi internet saat pemakaian pertama untuk mengunduh otomatis model resmi MediaPipe ke `models/hand_landmarker.task` jika file model belum ada.
+
+## Instalasi dan Menjalankan
+
+Sinkronkan dependensi proyek terlebih dahulu:
+
+```powershell
+uv sync
+```
+
+Jalankan aplikasi dengan konfigurasi bawaan:
+
+```powershell
+uv run air-mouse
+```
+
+### Opsi CLI
+
+```powershell
+uv run air-mouse --help
+uv run air-mouse --config config.json --kamera 0
+uv run air-mouse --tanpa-hud
+```
+
+- `--config <path>`: menentukan path file konfigurasi JSON (default: `config.json`; jika file tidak ditemukan, aplikasi memakai pengaturan bawaan).
+- `--kamera <indeks>`: menimpa `indexKamera` pada konfigurasi (berguna jika laptop memiliki lebih dari satu kamera).
+- `--tanpa-hud`: memulai aplikasi tanpa menampilkan jendela preview HUD di awal (tetap bisa dimunculkan lagi dengan `F9`).
+
+## Daftar Gestur
+
+| Gestur | Posisi Tangan | Aksi Mouse |
+|---|---|---|
+| Gerak Kursor (`GERAK`) | Jari telunjuk lurus; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
+| Klik Kiri | Cubit cepat ujung jempol dan telunjuk, lepas `< 240 ms` | Klik kiri sekali |
+| Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri kedua mengunci titik klik pertama |
+| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 240 ms`, lepas untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
+| Klik Kanan (`CUBIT_KANAN`) | Cubit ujung jempol dan jari tengah (telunjuk tidak mencubit) | Klik kanan satu kali per cubitan |
+| Scroll (`SCROLL`) | Telunjuk dan jari tengah lurus bersamaan, gerakkan naik atau turun | Menggulir halaman ke atas atau bawah |
+| Pause / Resume (`PAUSE`) | Kepalkan seluruh jari (telunjuk sampai kelingking terlipat) `>= 750 ms` | Menghentikan sementara atau mengaktifkan kembali kontrol mouse |
+
+Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri dilepas otomatis agar tidak tertahan di Windows.
+
+## Shortcut Keyboard
+
+### Global Hotkey (bekerja saat jendela lain aktif)
+
+- `F8`: Pause atau Resume kontrol mouse
+- `F9`: Tampilkan atau sembunyikan jendela `Air Mouse HUD`
+- `F10`: Keluar dari aplikasi
+
+### Shortcut Lokal (saat jendela `Air Mouse HUD` fokus)
+
+- `H`: Sembunyikan jendela HUD
+- `Q` atau `Esc` (atau tombol tutup `X`): Keluar dari aplikasi
+
+## Konfigurasi Opsional (`config.json`)
+
+Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas atau batas area gerak tangan. Field yang tidak dicantumkan akan memakai nilai bawaan.
+
+```json
+{
+  "indexKamera": 0,
+  "lebarFrame": 640,
+  "tinggiFrame": 480,
+  "targetFps": 30,
+  "mirrorHorizontal": true,
+  "areaAktif": {
+    "marginKiri": 0.18,
+    "marginKanan": 0.18,
+    "marginAtas": 0.15,
+    "marginBawah": 0.25
+  },
+  "minCutoff": 1.2,
+  "beta": 0.04,
+  "durasiDragMs": 240,
+  "jedaDoubleClickMs": 400,
+  "radiusDoubleClickPx": 45,
+  "durasiKepalPauseMs": 750,
+  "cooldownPauseMs": 1000,
+  "deadzoneScroll": 0.012,
+  "sensitivitasScroll": 900.0,
+  "invertScroll": false,
+  "lebarHud": 360,
+  "tinggiHud": 270,
+  "tampilHudAwal": true
+}
+```
+
+Catatan penting saat mengubah `config.json`:
+
+- `marginKiri + marginKanan` dan `marginAtas + marginBawah` harus kurang dari `1.0`.
+- `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit` dan `ambangKlikKananMasuk < ambangKlikKananKeluar` harus tetap terpenuhi jika ambang histeresis ikut diubah.
+- Ubah `"invertScroll": true` jika ingin membalik arah scroll dua jari.
+
+## Pengujian Otomatis
+
+```powershell
+uv run pytest -v
+```

@@ -1,0 +1,474 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from air_mouse.config import ConfigAplikasi
+from air_mouse.hotkey_global import AksiHotkey
+from air_mouse.kamera import ErrorKamera
+from air_mouse.mesin_gestur import (
+    DataTangan,
+    HasilEvaluasi,
+    LepasDrag,
+    PindahKursor,
+    StatusGestur,
+    StatusJari,
+)
+import air_mouse.tampilan_hud as modulHud
+from air_mouse.tampilan_hud import TampilanHud
+from air_mouse.main import jalankanAplikasi, parseArgumenCli
+
+
+def _buatDataTanganContoh(jarakCubitKiri: float = 0.7) -> DataTangan:
+    skala = 0.2
+    titik = [(0.5, 0.75, 0.0)] * 21
+    titik[0] = (0.50, 0.80, 0.0)
+    titik[1] = (0.43, 0.73, 0.0)
+    titik[2] = (0.38, 0.66, 0.0)
+    titik[3] = (0.35, 0.59, 0.0)
+    titik[4] = (0.40, 0.52, 0.0)
+
+    titik[5] = (0.45, 0.60, 0.0)
+    titik[6] = (0.45, 0.50, 0.0)
+    titik[7] = (0.45, 0.42, 0.0)
+    titik[8] = (0.40 + jarakCubitKiri * skala, 0.52, 0.0)
+
+    titik[9] = (0.50, 0.60, 0.0)
+    titik[10] = (0.50, 0.55, 0.0)
+    titik[11] = (0.50, 0.60, 0.0)
+    titik[12] = (0.50, 0.65, 0.0)
+
+    titik[13] = (0.55, 0.61, 0.0)
+    titik[14] = (0.55, 0.57, 0.0)
+    titik[15] = (0.55, 0.62, 0.0)
+    titik[16] = (0.55, 0.66, 0.0)
+
+    titik[17] = (0.60, 0.63, 0.0)
+    titik[18] = (0.60, 0.60, 0.0)
+    titik[19] = (0.60, 0.64, 0.0)
+    titik[20] = (0.60, 0.68, 0.0)
+
+    return DataTangan(
+        titikLandmark=tuple(titik),
+        skalaTelapak=skala,
+        statusJari=StatusJari(
+            telunjukLurus=True,
+            tengahLurus=False,
+            manisLurus=False,
+            kelingkingLurus=False,
+        ),
+        waktuMs=100,
+    )
+
+
+def _buatHasil(status: StatusGestur, label: str | None = None) -> HasilEvaluasi:
+    return HasilEvaluasi(
+        status=status,
+        labelHud=label or status.value,
+        daftarPerintah=[],
+        rasioCubitKiri=0.45,
+        rasioCubitKanan=0.80,
+    )
+
+
+class _MousePalsu:
+    def __init__(self, catatan: list[str] | None = None) -> None:
+        self.lebarLayar = 1920
+        self.tinggiLayar = 1080
+        self.sedangDrag = False
+        self.daftarEksekusi: list[list[object]] = []
+        self.jumlahLepasSemua = 0
+        self._catatan = catatan
+
+    def eksekusiPerintah(self, daftarPerintah: list[object]) -> None:
+        self.daftarEksekusi.append(list(daftarPerintah))
+
+    def lepasSemuaTombol(self) -> None:
+        self.jumlahLepasSemua += 1
+        self.sedangDrag = False
+        if self._catatan is not None:
+            self._catatan.append("mouse.lepasSemuaTombol")
+
+
+class _KameraPalsu:
+    def __init__(
+        self,
+        antreanFrame: list[tuple[np.ndarray | None, int]] | None = None,
+        *,
+        errorMulai: Exception | None = None,
+        errorBerhenti: Exception | None = None,
+        catatan: list[str] | None = None,
+    ) -> None:
+        self._antrean = list(antreanFrame or [])
+        self._errorMulai = errorMulai
+        self._errorBerhenti = errorBerhenti
+        self._catatan = catatan
+        self.jumlahMulai = 0
+        self.jumlahBerhenti = 0
+        self._terakhir: tuple[np.ndarray | None, int] = (None, 0)
+
+    def mulai(self) -> None:
+        self.jumlahMulai += 1
+        if self._errorMulai is not None:
+            raise self._errorMulai
+
+    def ambilFrameTerbaru(self) -> tuple[np.ndarray | None, int]:
+        if self._antrean:
+            self._terakhir = self._antrean.pop(0)
+        return self._terakhir
+
+    def berhenti(self) -> None:
+        self.jumlahBerhenti += 1
+        if self._catatan is not None:
+            self._catatan.append("kamera.berhenti")
+        if self._errorBerhenti is not None:
+            raise self._errorBerhenti
+
+
+class _PelacakPalsu:
+    def __init__(
+        self,
+        hasilList: list[DataTangan | None] | None = None,
+        *,
+        errorFrame: Exception | None = None,
+        catatan: list[str] | None = None,
+    ) -> None:
+        self._hasilList = list(hasilList or [])
+        self._errorFrame = errorFrame
+        self._catatan = catatan
+        self.jumlahTutup = 0
+        self.jumlahProses = 0
+
+    def prosesFrame(self, frameBgr: np.ndarray, waktuMs: int) -> DataTangan | None:
+        self.jumlahProses += 1
+        if self._errorFrame is not None:
+            raise self._errorFrame
+        if self._hasilList:
+            return self._hasilList.pop(0)
+        return None
+
+    def tutup(self) -> None:
+        self.jumlahTutup += 1
+        if self._catatan is not None:
+            self._catatan.append("pelacak.tutup")
+
+
+class _FilterPalsu:
+    def __init__(self) -> None:
+        self.jumlahReset = 0
+        self.jumlahSaring = 0
+
+    def reset(self) -> None:
+        self.jumlahReset += 1
+
+    def saring(self, x: float, y: float, waktuDetik: float) -> tuple[float, float]:
+        self.jumlahSaring += 1
+        return (float(x), float(y))
+
+
+class _MesinPalsu:
+    def __init__(self, hasilEvaluasi: list[HasilEvaluasi] | None = None) -> None:
+        self._hasilList = list(hasilEvaluasi or [])
+        self.jumlahTogglePause = 0
+        self.jumlahEvaluasi = 0
+        self.sedangPause = False
+
+    def togglePauseManual(self, waktuMs: int) -> list[object]:
+        self.jumlahTogglePause += 1
+        if self.sedangPause:
+            self.sedangPause = False
+            return []
+        self.sedangPause = True
+        return [LepasDrag()]
+
+    def evaluasi(
+        self,
+        dataTangan: DataTangan | None,
+        posisiLayar: tuple[int, int] | None,
+        waktuMs: int,
+    ) -> HasilEvaluasi:
+        self.jumlahEvaluasi += 1
+        if self._hasilList:
+            return self._hasilList.pop(0)
+        if self.sedangPause:
+            return _buatHasil(StatusGestur.PAUSE)
+        if dataTangan is None:
+            return _buatHasil(StatusGestur.TIDAK_ADA_TANGAN)
+        perintah = [PindahKursor(posisiLayar[0], posisiLayar[1])] if posisiLayar else []
+        return HasilEvaluasi(
+            status=StatusGestur.GERAK,
+            labelHud="GERAK",
+            daftarPerintah=perintah,
+            rasioCubitKiri=0.70,
+            rasioCubitKanan=0.80,
+        )
+
+
+class _HotkeyPalsu:
+    def __init__(
+        self,
+        antreanEvent: list[list[AksiHotkey]] | None = None,
+        *,
+        catatan: list[str] | None = None,
+    ) -> None:
+        self._antrean = list(antreanEvent or [])
+        self._catatan = catatan
+        self.jumlahMulai = 0
+        self.jumlahBerhenti = 0
+
+    def mulai(self) -> None:
+        self.jumlahMulai += 1
+
+    def ambilSemuaEvent(self) -> list[AksiHotkey]:
+        if self._antrean:
+            return self._antrean.pop(0)
+        return []
+
+    def berhenti(self) -> None:
+        self.jumlahBerhenti += 1
+        if self._catatan is not None:
+            self._catatan.append("hotkey.berhenti")
+
+
+class _HudPalsu:
+    def __init__(
+        self,
+        antreanAksi: list[str | None] | None = None,
+        *,
+        catatan: list[str] | None = None,
+    ) -> None:
+        self._antrean = list(antreanAksi or [])
+        self._catatan = catatan
+        self.jumlahToggle = 0
+        self.jumlahTutup = 0
+        self.jumlahTampilkan = 0
+        self.tampil = True
+
+    def toggleTampil(self) -> bool:
+        self.jumlahToggle += 1
+        self.tampil = not self.tampil
+        return self.tampil
+
+    def tampilkan(
+        self,
+        frameBgr: np.ndarray,
+        dataTangan: DataTangan | None,
+        hasil: HasilEvaluasi,
+        fps: float,
+    ) -> str | None:
+        self.jumlahTampilkan += 1
+        if self._antrean:
+            return self._antrean.pop(0)
+        return None
+
+    def tutup(self) -> None:
+        self.jumlahTutup += 1
+        if self._catatan is not None:
+            self._catatan.append("hud.tutup")
+
+
+def test_gambar_overlay_kembalikan_ukuran_hud_valid():
+    config = ConfigAplikasi()
+    hud = TampilanHud(config, 1920, 1080)
+    frameHitam = np.zeros((480, 640, 3), dtype=np.uint8)
+
+    hasilKosong = _buatHasil(StatusGestur.TIDAK_ADA_TANGAN)
+    overlayKosong = hud.gambarOverlay(frameHitam, None, hasilKosong, 28.4)
+
+    assert overlayKosong.shape == (270, 360, 3)
+    assert overlayKosong.dtype == np.uint8
+    assert np.all(frameHitam == 0)
+    assert np.any(overlayKosong > 0)
+
+    dataTangan = _buatDataTanganContoh(jarakCubitKiri=0.35)
+    overlaySiap = hud.gambarOverlay(frameHitam, dataTangan, _buatHasil(StatusGestur.SIAP_CUBIT), 29.0)
+    overlayCubit = hud.gambarOverlay(
+        frameHitam, dataTangan, _buatHasil(StatusGestur.CUBIT_KIRI_TAHAN), 29.0
+    )
+    overlayDrag = hud.gambarOverlay(frameHitam, dataTangan, _buatHasil(StatusGestur.DRAG), 29.0)
+
+    assert overlaySiap.shape == (270, 360, 3)
+    assert overlayCubit.shape == (270, 360, 3)
+    assert overlayDrag.shape == (270, 360, 3)
+    assert np.all(frameHitam == 0)
+    # pastikan warna indikator cubit dan status badge berbeda antar fase cubit
+    assert not np.array_equal(overlaySiap, overlayCubit)
+    assert not np.array_equal(overlayCubit, overlayDrag)
+
+
+def test_tampilan_hud_lifecycle_sembunyi_dan_tombol_jendela(monkeypatch: pytest.MonkeyPatch):
+    panggilan: list[tuple[str, tuple[object, ...]]] = []
+    tombolAntrean = [ord("h"), ord("q"), -1]
+    visibleNilai = [1.0, 1.0, 0.0]
+
+    monkeypatch.setattr(modulHud.cv2, "namedWindow", lambda nama, flag: panggilan.append(("namedWindow", (nama, flag))))
+    monkeypatch.setattr(modulHud.cv2, "resizeWindow", lambda nama, w, h: panggilan.append(("resizeWindow", (nama, w, h))))
+    monkeypatch.setattr(
+        modulHud.cv2,
+        "setWindowProperty",
+        lambda nama, prop, val: panggilan.append(("setWindowProperty", (nama, prop, val))),
+    )
+    monkeypatch.setattr(modulHud.cv2, "moveWindow", lambda nama, x, y: panggilan.append(("moveWindow", (nama, x, y))))
+    monkeypatch.setattr(modulHud.cv2, "imshow", lambda nama, img: panggilan.append(("imshow", (nama, img.shape))))
+    monkeypatch.setattr(modulHud.cv2, "waitKey", lambda delay: tombolAntrean.pop(0) if tombolAntrean else -1)
+    monkeypatch.setattr(
+        modulHud.cv2,
+        "getWindowProperty",
+        lambda nama, prop: visibleNilai.pop(0) if visibleNilai else 1.0,
+    )
+    monkeypatch.setattr(modulHud.cv2, "destroyWindow", lambda nama: panggilan.append(("destroyWindow", (nama,))))
+
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    hasil = _buatHasil(StatusGestur.GERAK)
+
+    # saat tampilHudAwal=False, tampilkan tidak boleh membuka jendela OpenCV
+    hudTersembunyi = TampilanHud(ConfigAplikasi(tampilHudAwal=False), 1920, 1080)
+    assert hudTersembunyi.tampilkan(frame, None, hasil, 24.0) is None
+    assert panggilan == []
+
+    hud = TampilanHud(ConfigAplikasi(tampilHudAwal=True), 1920, 1080)
+    assert hud.tampilkan(frame, None, hasil, 25.0) == "hide"
+    assert ("resizeWindow", ("Air Mouse HUD", 360, 270)) in panggilan
+    assert ("moveWindow", ("Air Mouse HUD", 1920 - 360 - 24, 1080 - 270 - 72)) in panggilan
+
+    assert hud.toggleTampil() is False
+    assert any(nama == "destroyWindow" for nama, _ in panggilan)
+    assert hud.tampilkan(frame, None, hasil, 25.0) is None
+
+    assert hud.toggleTampil() is True
+    assert hud.tampilkan(frame, None, hasil, 25.0) == "quit"
+    assert hud.tampilkan(frame, None, hasil, 25.0) == "quit"
+    hud.tutup()
+
+
+def test_parse_argumen_cli():
+    argsDefault = parseArgumenCli([])
+    assert argsDefault.config == Path("config.json")
+    assert argsDefault.kamera is None
+    assert argsDefault.tanpa_hud is False
+
+    argsKustom = parseArgumenCli(["--config", "custom.json", "--kamera", "1", "--tanpa-hud"])
+    assert argsKustom.config == Path("custom.json")
+    assert argsKustom.kamera == 1
+    assert argsKustom.tanpa_hud is True
+
+
+def test_main_cleanup_safety_release_saat_exception():
+    urutanCleanup: list[str] = []
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    komponen = {
+        "mouse": _MousePalsu(catatan=urutanCleanup),
+        "kamera": _KameraPalsu(
+            [(frame, 1)],
+            errorBerhenti=RuntimeError("gagal tutup kamera"),
+            catatan=urutanCleanup,
+        ),
+        "pelacak": _PelacakPalsu(errorFrame=RuntimeError("inferensi gagal"), catatan=urutanCleanup),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu(catatan=urutanCleanup),
+        "hud": _HudPalsu(catatan=urutanCleanup),
+    }
+    komponen["mouse"].sedangDrag = True
+
+    with pytest.raises(RuntimeError, match="inferensi gagal"):
+        jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen)
+
+    assert komponen["mouse"].jumlahLepasSemua == 1
+    assert komponen["kamera"].jumlahBerhenti == 1
+    assert komponen["hotkey"].jumlahBerhenti == 1
+    assert komponen["pelacak"].jumlahTutup == 1
+    assert komponen["hud"].jumlahTutup == 1
+    assert urutanCleanup[0] == "mouse.lepasSemuaTombol"
+
+
+def test_main_hotkey_pause_dan_keluar():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    komponen = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu([(frame, 1)]),
+        "pelacak": _PelacakPalsu([None]),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu([[AksiHotkey.TOGGLE_PAUSE], [AksiHotkey.KELUAR]]),
+        "hud": _HudPalsu(),
+    }
+
+    kodeKeluar = jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen)
+
+    assert kodeKeluar == 0
+    assert komponen["mesin"].jumlahTogglePause == 1
+    assert komponen["filterHalus"].jumlahReset == 1
+    assert komponen["mouse"].daftarEksekusi[0] == [LepasDrag()]
+    assert komponen["mouse"].jumlahLepasSemua == 1
+    assert komponen["kamera"].jumlahBerhenti == 1
+    assert komponen["hotkey"].jumlahBerhenti == 1
+    assert komponen["pelacak"].jumlahTutup == 1
+    assert komponen["hud"].jumlahTutup == 1
+
+
+def test_main_override_cli_reset_filter_dan_hud_aksi():
+    frame1 = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame2 = np.zeros((480, 640, 3), dtype=np.uint8)
+    frame3 = np.zeros((480, 640, 3), dtype=np.uint8)
+    dataTangan = _buatDataTanganContoh()
+    configDiterima: list[ConfigAplikasi] = []
+
+    komponen = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu([(frame1, 1), (frame2, 2), (frame3, 3)]),
+        "pelacak": _PelacakPalsu([None, dataTangan, dataTangan]),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu([[], [AksiHotkey.TOGGLE_HUD], []]),
+        "hud": _HudPalsu([None, "hide", "quit"]),
+    }
+
+    def pabrik(cfg: ConfigAplikasi):
+        configDiterima.append(cfg)
+        return komponen
+
+    kodeKeluar = jalankanAplikasi(["--kamera", "2", "--tanpa-hud"], pabrikKomponen=pabrik)
+
+    assert kodeKeluar == 0
+    assert configDiterima[0].indexKamera == 2
+    assert configDiterima[0].tampilHudAwal is False
+    assert komponen["filterHalus"].jumlahReset == 1
+    assert komponen["filterHalus"].jumlahSaring == 2
+    assert komponen["hud"].jumlahToggle == 2
+
+
+def test_main_startup_error_dan_keyboard_interrupt(tmp_path: Path):
+    fileRusak = tmp_path / "rusak.json"
+    fileRusak.write_text("{json rusak", encoding="utf-8")
+    assert jalankanAplikasi(["--config", str(fileRusak)]) == 1
+
+    komponenErrorKamera = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu(errorMulai=ErrorKamera("kamera tidak ditemukan")),
+        "pelacak": _PelacakPalsu(),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu(),
+        "hud": _HudPalsu(),
+    }
+    assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponenErrorKamera) == 1
+    assert komponenErrorKamera["mouse"].jumlahLepasSemua == 1
+    assert komponenErrorKamera["pelacak"].jumlahTutup == 1
+
+    komponenInterrupt = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu([(np.zeros((480, 640, 3), dtype=np.uint8), 1)]),
+        "pelacak": _PelacakPalsu(errorFrame=KeyboardInterrupt()),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu(),
+        "hud": _HudPalsu(),
+    }
+    assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponenInterrupt) == 0
+    assert komponenInterrupt["mouse"].jumlahLepasSemua == 1
+    assert komponenInterrupt["kamera"].jumlahBerhenti == 1
+    assert komponenInterrupt["hotkey"].jumlahBerhenti == 1
+    assert komponenInterrupt["pelacak"].jumlahTutup == 1
+    assert komponenInterrupt["hud"].jumlahTutup == 1
