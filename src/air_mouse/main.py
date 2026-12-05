@@ -136,6 +136,13 @@ def _jalankanLoopUtama(
             break
 
         frame, nomorFrame = kamera.ambilFrameTerbaru()
+        # lepas tombol mouse seketika bila thread kamera berhenti mendadak di tengah sesi
+        if not getattr(kamera, "sedangBerjalan", True):
+            mouse.lepasSemuaTombol()
+            errorKamera = getattr(kamera, "errorRuntime", None)
+            if errorKamera is None:
+                errorKamera = ErrorKamera("Koneksi kamera terputus di tengah sesi")
+            raise errorKamera
         if frame is None or nomorFrame == nomorFrameTerakhir:
             time.sleep(0.002)
             continue
@@ -222,9 +229,11 @@ def jalankanAplikasi(
 
             kamera.mulai()
             hotkey.mulai()
-        except (ErrorKamera, ValueError, FileNotFoundError, OSError) as err:
+        except (ErrorKamera, RuntimeError, ValueError, FileNotFoundError, OSError) as err:
             print(f"Gagal memulai Air Mouse: {err}", file=sys.stderr)
             return 1
+        except KeyboardInterrupt:
+            return 0
 
         try:
             _jalankanLoopUtama(
@@ -237,6 +246,9 @@ def jalankanAplikasi(
                 hotkey=hotkey,
                 hud=hud,
             )
+        except ErrorKamera as err:
+            print(f"Air Mouse terhenti: {err}", file=sys.stderr)
+            return 1
         except KeyboardInterrupt:
             return 0
     finally:

@@ -57,15 +57,29 @@ def _buatLandmarkTangan(
 
 
 class _FakeCapture:
-    def __init__(self, *, terbuka: bool = True, daftarFrame: list[np.ndarray] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        terbuka: bool = True,
+        daftarFrame: list[np.ndarray] | None = None,
+        daftarRespons: list[tuple[bool, np.ndarray | None]] | None = None,
+        putusIsOpenedSetelah: int | None = None,
+        errorReadSetelah: tuple[int, Exception] | None = None,
+    ) -> None:
         self._terbuka = terbuka
         self._daftarFrame = list(daftarFrame or [])
+        self._daftarRespons = list(daftarRespons or [])
+        self._putusIsOpenedSetelah = putusIsOpenedSetelah
+        self._errorReadSetelah = errorReadSetelah
         self._indeks = 0
+        self._jumlahRead = 0
         self.propertiDiatur: dict[int, float] = {}
         self.jumlahRelease = 0
         self._stopWait = threading.Event()
 
     def isOpened(self) -> bool:
+        if self._putusIsOpenedSetelah is not None and self._jumlahRead >= self._putusIsOpenedSetelah:
+            return False
         return self._terbuka
 
     def set(self, propId: int, nilai: float) -> bool:
@@ -73,8 +87,15 @@ class _FakeCapture:
         return True
 
     def read(self):
-        if not self._terbuka:
+        if not self.isOpened():
             return False, None
+        self._jumlahRead += 1
+        if self._errorReadSetelah is not None:
+            batas, err = self._errorReadSetelah
+            if self._jumlahRead >= batas:
+                raise err
+        if self._daftarRespons:
+            return self._daftarRespons.pop(0)
         if self._indeks < len(self._daftarFrame):
             frame = self._daftarFrame[self._indeks]
             self._indeks += 1
@@ -185,6 +206,101 @@ def test_kamera_fallback_backend_saat_dshow_gagal(monkeypatch):
         kamera.berhenti()
 
     assert capDefaultSukses.jumlahRelease == 1
+
+
+def test_kamera_putus_setelah_gagal_baca_berturut():
+    with pytest.raises(ValueError, match="batasGagalBaca"):
+        KameraThread(batasGagalBaca=0)
+
+    frameValid = np.zeros((4, 6, 3), dtype=np.uint8)
+    capPertama = _FakeCapture(
+        terbuka=True,
+        daftarRespons=[
+            (False, None),
+            (False, None),
+            (True, frameValid),
+            (False, None),
+            (False, None),
+            (False, None),
+        ],
+    )
+    capKedua = _FakeCapture(terbuka=True, daftarFrame=[frameValid])
+    daftarCapture = [capPertama, capKedua]
+    kamera = KameraThread(
+        indexKamera=0,
+        mirrorHorizontal=False,
+        bukaKameraFn=lambda idx: daftarCapture.pop(0),
+        batasGagalBaca=3,
+    )
+
+    kamera.mulai()
+    try:
+        batasWaktu = time.monotonic() + 2.0
+        while kamera.sedangBerjalan and time.monotonic() < batasWaktu:
+            time.sleep(0.005)
+
+        assert kamera.sedangBerjalan is False
+        assert isinstance(kamera.errorRuntime, ErrorKamera)
+        assert "terputus" in str(kamera.errorRuntime).lower()
+        assert kamera.ambilFrameTerbaru()[1] == 1
+        assert capPertama.jumlahRelease == 1
+    finally:
+        kamera.berhenti()
+
+    assert capPertama.jumlahRelease == 1
+
+    # pemanggilan mulai() ulang harus mereset errorRuntime
+    kamera.mulai()
+    try:
+        assert kamera.errorRuntime is None
+        assert kamera.sedangBerjalan is True
+    finally:
+        kamera.berhenti()
+
+
+def test_kamera_putus_saat_is_opened_false_dan_read_exception():
+    frameValid = np.zeros((4, 6, 3), dtype=np.uint8)
+
+    capTutup = _FakeCapture(
+        terbuka=True,
+        daftarFrame=[frameValid],
+        putusIsOpenedSetelah=1,
+    )
+    kameraTutup = KameraThread(
+        indexKamera=0,
+        mirrorHorizontal=False,
+        bukaKameraFn=lambda idx: capTutup,
+    )
+    kameraTutup.mulai()
+    try:
+        batasWaktu = time.monotonic() + 2.0
+        while kameraTutup.sedangBerjalan and time.monotonic() < batasWaktu:
+            time.sleep(0.005)
+        assert kameraTutup.sedangBerjalan is False
+        assert isinstance(kameraTutup.errorRuntime, ErrorKamera)
+        assert capTutup.jumlahRelease == 1
+    finally:
+        kameraTutup.berhenti()
+
+    capError = _FakeCapture(
+        terbuka=True,
+        errorReadSetelah=(1, OSError("perangkat usb tercabut")),
+    )
+    kameraError = KameraThread(
+        indexKamera=0,
+        mirrorHorizontal=False,
+        bukaKameraFn=lambda idx: capError,
+    )
+    kameraError.mulai()
+    try:
+        batasWaktu = time.monotonic() + 2.0
+        while kameraError.sedangBerjalan and time.monotonic() < batasWaktu:
+            time.sleep(0.005)
+        assert kameraError.sedangBerjalan is False
+        assert isinstance(kameraError.errorRuntime, ErrorKamera)
+        assert capError.jumlahRelease == 1
+    finally:
+        kameraError.berhenti()
 
 
 def test_hitung_status_jari_lurus_dan_terlipat():

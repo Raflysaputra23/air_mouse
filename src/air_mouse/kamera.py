@@ -30,6 +30,7 @@ class KameraThread:
         targetFps: int = 30,
         mirrorHorizontal: bool = True,
         bukaKameraFn: Callable[..., Any] | None = None,
+        batasGagalBaca: int = 200,
     ) -> None:
         self._indexKamera = _validasiIntPositif("indexKamera", indexKamera, bolehNol=True)
         self._lebar = _validasiIntPositif("lebar", lebar)
@@ -39,6 +40,7 @@ class KameraThread:
             raise ValueError("mirrorHorizontal harus berupa boolean")
         self._mirrorHorizontal = mirrorHorizontal
         self._bukaKameraFn = bukaKameraFn
+        self._batasGagalBaca = _validasiIntPositif("batasGagalBaca", batasGagalBaca)
 
         self._kunciLifecycle = threading.Lock()
         self._kunciCapture = threading.Lock()
@@ -48,6 +50,7 @@ class KameraThread:
         self._capture: Any = None
         self._frameTerbaru: Any = None
         self._nomorFrame: int = 0
+        self._errorRuntime: ErrorKamera | None = None
 
     @property
     def sedangBerjalan(self) -> bool:
@@ -57,6 +60,11 @@ class KameraThread:
                 and self._thread.is_alive()
                 and not self._stopEvent.is_set()
             )
+
+    @property
+    def errorRuntime(self) -> ErrorKamera | None:
+        with self._kunciLifecycle:
+            return self._errorRuntime
 
     def _pabrikTerimaBackend(self) -> bool:
         if self._bukaKameraFn is None:
@@ -99,6 +107,15 @@ class KameraThread:
             self._capture = None
         self._lepasObjekCapture(cap)
 
+    def _lepasCaptureJikaSama(self, capTarget: Any) -> None:
+        if capTarget is None:
+            return
+        with self._kunciCapture:
+            if self._capture is not capTarget:
+                return
+            self._capture = None
+        self._lepasObjekCapture(capTarget)
+
     def _bukaCapture(self) -> Any:
         errorTerakhir: Exception | None = None
         daftarMode = (True, False) if self._pabrikTerimaBackend() else (True,)
@@ -131,24 +148,39 @@ class KameraThread:
         # batasi buffer OpenCV menjadi 1 frame untuk menghindari penumpukan latensi
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
+    def _catatErrorPutus(self) -> None:
+        with self._kunciLifecycle:
+            if not self._stopEvent.is_set():
+                self._errorRuntime = ErrorKamera("Koneksi kamera terputus di tengah sesi")
+
     def _loopBaca(self) -> None:
+        capTerakhir: Any = None
+        gagalBerturut = 0
         try:
             while not self._stopEvent.is_set():
                 with self._kunciCapture:
                     cap = self._capture
                 if cap is None:
                     break
+                capTerakhir = cap
                 try:
                     if not cap.isOpened():
+                        self._catatErrorPutus()
                         break
                     berhasil, frame = cap.read()
                 except Exception:
+                    self._catatErrorPutus()
                     break
 
                 if not berhasil or frame is None:
+                    gagalBerturut += 1
+                    if gagalBerturut >= self._batasGagalBaca:
+                        self._catatErrorPutus()
+                        break
                     self._stopEvent.wait(_JEDA_BACA_GAGAL_DETIK)
                     continue
 
+                gagalBerturut = 0
                 if self._mirrorHorizontal:
                     frame = cv2.flip(frame, 1)
 
@@ -156,13 +188,14 @@ class KameraThread:
                     self._nomorFrame += 1
                     self._frameTerbaru = frame
         finally:
-            self._lepasCaptureAktif()
+            self._lepasCaptureJikaSama(capTerakhir)
 
     def mulai(self) -> None:
         with self._kunciLifecycle:
             if self._thread is not None and self._thread.is_alive():
                 return
 
+            self._errorRuntime = None
             cap = self._bukaCapture()
             with self._kunciCapture:
                 self._capture = cap

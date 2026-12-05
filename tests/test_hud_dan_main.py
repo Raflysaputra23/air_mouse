@@ -11,6 +11,7 @@ from air_mouse.mesin_gestur import (
     DataTangan,
     HasilEvaluasi,
     LepasDrag,
+    MulaiDrag,
     PindahKursor,
     StatusGestur,
     StatusJari,
@@ -83,6 +84,11 @@ class _MousePalsu:
 
     def eksekusiPerintah(self, daftarPerintah: list[object]) -> None:
         self.daftarEksekusi.append(list(daftarPerintah))
+        for perintah in daftarPerintah:
+            if isinstance(perintah, MulaiDrag):
+                self.sedangDrag = True
+            elif isinstance(perintah, LepasDrag):
+                self.sedangDrag = False
 
     def lepasSemuaTombol(self) -> None:
         self.jumlahLepasSemua += 1
@@ -98,14 +104,23 @@ class _KameraPalsu:
         *,
         errorMulai: Exception | None = None,
         errorBerhenti: Exception | None = None,
+        putusSetelahHabis: bool = False,
+        errorRuntimeSaatPutus: ErrorKamera | None = None,
+        maksPanggilanSetelahPutus: int | None = None,
         catatan: list[str] | None = None,
     ) -> None:
         self._antrean = list(antreanFrame or [])
         self._errorMulai = errorMulai
         self._errorBerhenti = errorBerhenti
+        self._putusSetelahHabis = putusSetelahHabis
+        self._errorRuntimeSaatPutus = errorRuntimeSaatPutus
+        self._maksPanggilanSetelahPutus = maksPanggilanSetelahPutus
         self._catatan = catatan
+        self.sedangBerjalan = True
+        self.errorRuntime: ErrorKamera | None = None
         self.jumlahMulai = 0
         self.jumlahBerhenti = 0
+        self._jumlahPanggilanSetelahPutus = 0
         self._terakhir: tuple[np.ndarray | None, int] = (None, 0)
 
     def mulai(self) -> None:
@@ -116,6 +131,14 @@ class _KameraPalsu:
     def ambilFrameTerbaru(self) -> tuple[np.ndarray | None, int]:
         if self._antrean:
             self._terakhir = self._antrean.pop(0)
+            return self._terakhir
+        if self._putusSetelahHabis:
+            if not self.sedangBerjalan and self._maksPanggilanSetelahPutus is not None:
+                self._jumlahPanggilanSetelahPutus += 1
+                if self._jumlahPanggilanSetelahPutus >= self._maksPanggilanSetelahPutus:
+                    raise AssertionError("Loop utama hang setelah kamera terputus")
+            self.sedangBerjalan = False
+            self.errorRuntime = self._errorRuntimeSaatPutus
         return self._terakhir
 
     def berhenti(self) -> None:
@@ -439,7 +462,54 @@ def test_main_override_cli_reset_filter_dan_hud_aksi():
     assert komponen["hud"].jumlahToggle == 2
 
 
-def test_main_startup_error_dan_keyboard_interrupt(tmp_path: Path):
+def test_main_kamera_putus_saat_drag_lepas_tombol_dan_cleanup(capsys: pytest.CaptureFixture[str]):
+    urutanCleanup: list[str] = []
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    dataTangan = _buatDataTanganContoh()
+    komponen = {
+        "mouse": _MousePalsu(catatan=urutanCleanup),
+        "kamera": _KameraPalsu(
+            [(frame, 1)],
+            putusSetelahHabis=True,
+            errorRuntimeSaatPutus=ErrorKamera("Koneksi kamera terputus di tengah sesi"),
+            maksPanggilanSetelahPutus=5,
+            catatan=urutanCleanup,
+        ),
+        "pelacak": _PelacakPalsu([dataTangan], catatan=urutanCleanup),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(
+            [
+                HasilEvaluasi(
+                    status=StatusGestur.DRAG,
+                    labelHud="DRAG",
+                    daftarPerintah=[MulaiDrag()],
+                    rasioCubitKiri=0.1,
+                    rasioCubitKanan=0.8,
+                )
+            ]
+        ),
+        "hotkey": _HotkeyPalsu(catatan=urutanCleanup),
+        "hud": _HudPalsu(catatan=urutanCleanup),
+    }
+
+    kodeKeluar = jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen)
+    stderrOutput = capsys.readouterr().err
+
+    assert kodeKeluar == 1
+    assert komponen["mouse"].sedangDrag is False
+    assert komponen["mouse"].jumlahLepasSemua >= 1
+    assert urutanCleanup[0] == "mouse.lepasSemuaTombol"
+    assert komponen["kamera"].jumlahBerhenti == 1
+    assert komponen["hotkey"].jumlahBerhenti == 1
+    assert komponen["pelacak"].jumlahTutup == 1
+    assert komponen["hud"].jumlahTutup == 1
+    assert "Koneksi kamera terputus di tengah sesi" in stderrOutput
+
+
+def test_main_startup_error_dan_keyboard_interrupt(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
     fileRusak = tmp_path / "rusak.json"
     fileRusak.write_text("{json rusak", encoding="utf-8")
     assert jalankanAplikasi(["--config", str(fileRusak)]) == 1
@@ -456,6 +526,28 @@ def test_main_startup_error_dan_keyboard_interrupt(tmp_path: Path):
     assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponenErrorKamera) == 1
     assert komponenErrorKamera["mouse"].jumlahLepasSemua == 1
     assert komponenErrorKamera["pelacak"].jumlahTutup == 1
+
+    def pabrikModelKorup(cfg: ConfigAplikasi):
+        raise RuntimeError("model hand_landmarker.task korup")
+
+    assert jalankanAplikasi([], pabrikKomponen=pabrikModelKorup) == 1
+    assert "Gagal memulai Air Mouse: model hand_landmarker.task korup" in capsys.readouterr().err
+
+    komponenInterruptStartup = {
+        "mouse": _MousePalsu(),
+        "kamera": _KameraPalsu(errorMulai=KeyboardInterrupt()),
+        "pelacak": _PelacakPalsu(),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu(),
+        "hud": _HudPalsu(),
+    }
+    assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponenInterruptStartup) == 0
+    assert komponenInterruptStartup["mouse"].jumlahLepasSemua == 1
+    assert komponenInterruptStartup["kamera"].jumlahBerhenti == 1
+    assert komponenInterruptStartup["hotkey"].jumlahBerhenti == 1
+    assert komponenInterruptStartup["pelacak"].jumlahTutup == 1
+    assert komponenInterruptStartup["hud"].jumlahTutup == 1
 
     komponenInterrupt = {
         "mouse": _MousePalsu(),
