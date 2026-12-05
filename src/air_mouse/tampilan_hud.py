@@ -1,3 +1,5 @@
+import ctypes
+from ctypes import wintypes
 import math
 from typing import Any
 
@@ -6,8 +8,10 @@ import numpy as np
 
 from air_mouse.config import ConfigAplikasi
 from air_mouse.mesin_gestur import DataTangan, HasilEvaluasi, StatusGestur
+from air_mouse.overlay_status_mini import OverlayStatusMini
 
 _NAMA_JENDELA = "Air Mouse HUD"
+_FIND_WINDOW_USER32: Any | None = None
 _TINGGI_BAR_ATAS = 32
 _TINGGI_BAR_BAWAH = 26
 _ALPHA_BAR_GELAP = 0.80
@@ -58,6 +62,24 @@ def _validasiUkuranLayar(nama: str, nilai: int) -> int:
     return nilai
 
 
+def _apakahJendelaDiminimize(namaJendela: str) -> bool:
+    global _FIND_WINDOW_USER32
+    try:
+        if _FIND_WINDOW_USER32 is None:
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+            user32.FindWindowW.restype = wintypes.HWND
+            user32.IsIconic.argtypes = [wintypes.HWND]
+            user32.IsIconic.restype = wintypes.BOOL
+            _FIND_WINDOW_USER32 = user32
+        hwnd = _FIND_WINDOW_USER32.FindWindowW(None, namaJendela)
+        if not hwnd:
+            return False
+        return bool(_FIND_WINDOW_USER32.IsIconic(hwnd))
+    except Exception:
+        return False
+
+
 def _kePikselHud(xNorm: float, yNorm: float, lebarHud: int, tinggiHud: int) -> tuple[int, int]:
     px = max(0, min(lebarHud - 1, round(xNorm * (lebarHud - 1))))
     py = max(0, min(tinggiHud - 1, round(yNorm * (tinggiHud - 1))))
@@ -91,7 +113,13 @@ def _warnaGarisCubit(status: StatusGestur) -> tuple[tuple[int, int, int], int]:
 
 class TampilanHud:
     # jendela preview mini OpenCV di pojok layar untuk memantau active zone dan gestur
-    def __init__(self, config: ConfigAplikasi, lebarLayar: int, tinggiLayar: int) -> None:
+    def __init__(
+        self,
+        config: ConfigAplikasi,
+        lebarLayar: int,
+        tinggiLayar: int,
+        overlayMini: Any | None = None,
+    ) -> None:
         self._config = config
         self._lebarLayar = _validasiUkuranLayar("lebarLayar", lebarLayar)
         self._tinggiLayar = _validasiUkuranLayar("tinggiLayar", tinggiLayar)
@@ -99,6 +127,16 @@ class TampilanHud:
         self._sedangTampil = bool(config.tampilHudAwal)
         self._jendelaTerbuka = False
         self._inputTerblokir = False
+        if overlayMini is not None:
+            self._overlayMini = overlayMini
+        elif getattr(config, "tampilMiniStatus", True):
+            self._overlayMini = OverlayStatusMini(
+                self._lebarLayar,
+                self._tinggiLayar,
+                durasiAktifMs=getattr(config, "durasiPudarMiniStatusMs", 2500),
+            )
+        else:
+            self._overlayMini = None
 
     def aturInputTerblokir(self, terblokir: bool) -> None:
         self._inputTerblokir = bool(terblokir)
@@ -338,7 +376,12 @@ class TampilanHud:
         fps: float,
     ) -> str | None:
         if not self._sedangTampil:
+            if self._overlayMini is not None:
+                self._overlayMini.perbarui(hasil, inputTerblokir=self._inputTerblokir)
             return None
+
+        if self._overlayMini is not None:
+            self._overlayMini.sembunyikan()
 
         self._bukaJendelaJikaPerlu()
         frameOverlay = self.gambarOverlay(frameBgr, dataTangan, hasil, fps)
@@ -353,6 +396,9 @@ class TampilanHud:
             self._jendelaTerbuka = False
             return "quit"
 
+        if _apakahJendelaDiminimize(self._namaJendela):
+            return "hide"
+
         if kodeTombol in (ord("h"), ord("H")):
             return "hide"
         if kodeTombol in (ord("q"), ord("Q"), 27):
@@ -361,10 +407,15 @@ class TampilanHud:
 
     def toggleTampil(self) -> bool:
         self._sedangTampil = not self._sedangTampil
-        if not self._sedangTampil:
+        if self._sedangTampil:
+            if self._overlayMini is not None:
+                self._overlayMini.sembunyikan()
+        else:
             self._hancurkanJendela()
         return self._sedangTampil
 
     def tutup(self) -> None:
         self._sedangTampil = False
         self._hancurkanJendela()
+        if self._overlayMini is not None:
+            self._overlayMini.tutup()

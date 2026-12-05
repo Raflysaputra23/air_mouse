@@ -10,6 +10,7 @@ from air_mouse.config import ConfigAplikasi, muatConfig
 from air_mouse.filter_halus import FilterSatuEuro2D, petakanKeLayarHalus
 from air_mouse.hotkey_global import AksiHotkey, ListenerHotkeyGlobal
 from air_mouse.kamera import ErrorKamera, KameraThread
+from air_mouse.kinerja_win32 import PengaturKinerjaWin32
 from air_mouse.kontrol_mouse import KontrolMouseWin32
 from air_mouse.mesin_gestur import MesinGestur, StatusGestur
 from air_mouse.pelacak_tangan import PelacakTangan, pastikanModelTersedia
@@ -139,7 +140,10 @@ def _jalankanLoopUtama(
         if keluarDiminta:
             break
 
-        frame, nomorFrame = kamera.ambilFrameTerbaru()
+        if hasattr(kamera, "tungguFrameBaru"):
+            frame, nomorFrame = kamera.tungguFrameBaru(nomorFrameTerakhir, 0.015)
+        else:
+            frame, nomorFrame = kamera.ambilFrameTerbaru()
         # lepas tombol mouse seketika bila thread kamera berhenti mendadak di tengah sesi
         if not getattr(kamera, "sedangBerjalan", True):
             mouse.lepasSemuaTombol()
@@ -148,7 +152,8 @@ def _jalankanLoopUtama(
                 errorKamera = ErrorKamera("Koneksi kamera terputus di tengah sesi")
             raise errorKamera
         if frame is None or nomorFrame == nomorFrameTerakhir:
-            time.sleep(0.002)
+            if not hasattr(kamera, "tungguFrameBaru"):
+                time.sleep(0.002)
             continue
         nomorFrameTerakhir = nomorFrame
 
@@ -218,6 +223,7 @@ def jalankanAplikasi(
     mesin = None
     hotkey = None
     hud = None
+    pengaturKinerja: PengaturKinerjaWin32 | None = None
 
     try:
         try:
@@ -243,6 +249,9 @@ def jalankanAplikasi(
 
             kamera.mulai()
             hotkey.mulai()
+            if pabrikKomponen is None:
+                pengaturKinerja = PengaturKinerjaWin32()
+                pengaturKinerja.aktifkan()
         except (ErrorKamera, RuntimeError, ValueError, FileNotFoundError, OSError) as err:
             print(f"Gagal memulai Air Mouse: {err}", file=sys.stderr)
             return 1
@@ -266,6 +275,8 @@ def jalankanAplikasi(
         except KeyboardInterrupt:
             return 0
     finally:
+        if pengaturKinerja is not None:
+            _jalankanAksiAman(pengaturKinerja.pulihkan)
         _tutupSemuaKomponen(mouse, kamera, hotkey, pelacak, hud)
 
     return 0

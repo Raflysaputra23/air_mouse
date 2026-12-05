@@ -104,7 +104,9 @@ Buat file `config.json` di folder proyek jika ingin menyesuaikan sensitivitas at
   "pakaiSemuaMonitor": false,
   "lebarHud": 360,
   "tinggiHud": 270,
-  "tampilHudAwal": true
+  "tampilHudAwal": true,
+  "tampilMiniStatus": true,
+  "durasiPudarMiniStatusMs": 2500
 }
 ```
 
@@ -113,6 +115,7 @@ Catatan penting saat mengubah `config.json`:
 - `marginKiri + marginKanan` dan `marginAtas + marginBawah` harus kurang dari `1.0`.
 - `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit`, `ambangCubitKeluar <= ambangDragKeluar`, dan `ambangKlikKananMasuk < ambangKlikKananKeluar` harus tetap terpenuhi jika ambang histeresis ikut diubah.
 - Ubah `"invertScroll": true` jika ingin membalik arah scroll dua jari.
+- Saat jendela preview HUD disembunyikan (`F9`, `h`, atau minimize), mini status di atas-tengah layar otomatis aktif dan memudar halus setelah stabil (diatur lewat `tampilMiniStatus` dan `durasiPudarMiniStatusMs`).
 
 ## Pengujian Otomatis
 

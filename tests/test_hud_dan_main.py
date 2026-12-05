@@ -415,24 +415,60 @@ def test_tampilan_hud_lifecycle_sembunyi_dan_tombol_jendela(monkeypatch: pytest.
     frame = np.zeros((480, 640, 3), dtype=np.uint8)
     hasil = _buatHasil(StatusGestur.GERAK)
 
-    # saat tampilHudAwal=False, tampilkan tidak boleh membuka jendela OpenCV
-    hudTersembunyi = TampilanHud(ConfigAplikasi(tampilHudAwal=False), 1920, 1080)
+    class _OverlayMiniPalsu:
+        def __init__(self) -> None:
+            self.daftarPerbarui: list[tuple[str, bool]] = []
+            self.jumlahSembunyikan = 0
+            self.jumlahTutup = 0
+
+        def perbarui(self, hasilEval: HasilEvaluasi, *, inputTerblokir: bool = False) -> None:
+            self.daftarPerbarui.append((hasilEval.labelHud, inputTerblokir))
+
+        def sembunyikan(self) -> None:
+            self.jumlahSembunyikan += 1
+
+        def tutup(self) -> None:
+            self.jumlahTutup += 1
+
+    statusMinimize = [False]
+    monkeypatch.setattr(modulHud, "_apakahJendelaDiminimize", lambda _nama: statusMinimize[0])
+
+    # saat tampilHudAwal=False, tampilkan tidak membuka jendela OpenCV tapi memperbarui mini status
+    overlayTersembunyi = _OverlayMiniPalsu()
+    hudTersembunyi = TampilanHud(
+        ConfigAplikasi(tampilHudAwal=False),
+        1920,
+        1080,
+        overlayMini=overlayTersembunyi,
+    )
+    hudTersembunyi.aturInputTerblokir(True)
     assert hudTersembunyi.tampilkan(frame, None, hasil, 24.0) is None
     assert panggilan == []
+    assert overlayTersembunyi.daftarPerbarui == [("GERAK", True)]
 
-    hud = TampilanHud(ConfigAplikasi(tampilHudAwal=True), 1920, 1080)
+    overlayAktif = _OverlayMiniPalsu()
+    hud = TampilanHud(ConfigAplikasi(tampilHudAwal=True), 1920, 1080, overlayMini=overlayAktif)
     assert hud.tampilkan(frame, None, hasil, 25.0) == "hide"
     assert ("resizeWindow", ("Air Mouse HUD", 360, 270)) in panggilan
     assert ("moveWindow", ("Air Mouse HUD", 1920 - 360 - 24, 1080 - 270 - 72)) in panggilan
+    assert overlayAktif.jumlahSembunyikan == 1
 
     assert hud.toggleTampil() is False
     assert any(nama == "destroyWindow" for nama, _ in panggilan)
     assert hud.tampilkan(frame, None, hasil, 25.0) is None
+    assert overlayAktif.daftarPerbarui == [("GERAK", False)]
 
     assert hud.toggleTampil() is True
+    assert overlayAktif.jumlahSembunyikan == 2
     assert hud.tampilkan(frame, None, hasil, 25.0) == "quit"
     assert hud.tampilkan(frame, None, hasil, 25.0) == "quit"
+
+    # saat jendela OpenCV diminimize, tampilkan otomatis mengembalikan hide
+    statusMinimize[0] = True
+    assert hud.tampilkan(frame, None, hasil, 25.0) == "hide"
+
     hud.tutup()
+    assert overlayAktif.jumlahTutup == 1
 
 
 def test_parse_argumen_cli():
@@ -684,3 +720,31 @@ def test_main_reset_filter_saat_keluar_scroll_dan_teruskan_status_uipi():
     assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen) == 0
     assert komponen["filterHalus"].jumlahReset == 2
     assert hudUipi.statusTerblokir == [True, True]
+
+
+def test_main_loop_memakai_tunggu_frame_baru_bila_tersedia():
+    frame = np.zeros((480, 640, 3), dtype=np.uint8)
+    dataTangan = _buatDataTanganContoh()
+
+    class _KameraCondition(_KameraPalsu):
+        def __init__(self) -> None:
+            super().__init__([(frame, 1), (frame, 2)])
+            self.daftarTunggu: list[int] = []
+
+        def tungguFrameBaru(self, nomorSebelumnya: int, _timeoutDetik: float = 0.015):
+            self.daftarTunggu.append(nomorSebelumnya)
+            return self.ambilFrameTerbaru()
+
+    kameraCond = _KameraCondition()
+    komponen = {
+        "mouse": _MousePalsu(),
+        "kamera": kameraCond,
+        "pelacak": _PelacakPalsu([dataTangan, dataTangan]),
+        "filterHalus": _FilterPalsu(),
+        "mesin": _MesinPalsu(),
+        "hotkey": _HotkeyPalsu([[], []]),
+        "hud": _HudPalsu([None, "quit"]),
+    }
+
+    assert jalankanAplikasi([], pabrikKomponen=lambda cfg: komponen) == 0
+    assert kameraCond.daftarTunggu == [0, 1]

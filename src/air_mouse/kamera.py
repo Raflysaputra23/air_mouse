@@ -44,12 +44,13 @@ class KameraThread:
 
         self._kunciLifecycle = threading.Lock()
         self._kunciCapture = threading.Lock()
-        self._kunciFrame = threading.Lock()
+        self._kondisiFrame = threading.Condition()
         self._stopEvent = threading.Event()
         self._thread: threading.Thread | None = None
         self._capture: Any = None
         self._frameTerbaru: Any = None
         self._nomorFrame: int = 0
+        self._sedangBacaFrame = False
         self._errorRuntime: ErrorKamera | None = None
 
     @property
@@ -184,11 +185,15 @@ class KameraThread:
                 if self._mirrorHorizontal:
                     frame = cv2.flip(frame, 1)
 
-                with self._kunciFrame:
+                with self._kondisiFrame:
                     self._nomorFrame += 1
                     self._frameTerbaru = frame
+                    self._kondisiFrame.notify_all()
         finally:
             self._lepasCaptureJikaSama(capTerakhir)
+            with self._kondisiFrame:
+                self._sedangBacaFrame = False
+                self._kondisiFrame.notify_all()
 
     def mulai(self) -> None:
         with self._kunciLifecycle:
@@ -201,9 +206,10 @@ class KameraThread:
                 self._capture = cap
             try:
                 self._aturPropertiCapture(cap)
-                with self._kunciFrame:
+                with self._kondisiFrame:
                     self._frameTerbaru = None
                     self._nomorFrame = 0
+                    self._sedangBacaFrame = True
                 self._stopEvent.clear()
                 threadBaru = threading.Thread(
                     target=self._loopBaca,
@@ -214,11 +220,29 @@ class KameraThread:
                 threadBaru.start()
             except Exception:
                 self._thread = None
+                with self._kondisiFrame:
+                    self._sedangBacaFrame = False
+                    self._kondisiFrame.notify_all()
                 self._lepasCaptureAktif()
                 raise
 
     def ambilFrameTerbaru(self) -> tuple[Any | None, int]:
-        with self._kunciFrame:
+        with self._kondisiFrame:
+            return self._frameTerbaru, self._nomorFrame
+
+    def tungguFrameBaru(
+        self,
+        nomorSebelumnya: int,
+        timeoutDetik: float = 0.015,
+    ) -> tuple[Any | None, int]:
+        # tunggu sinyal instan dari thread kamera agar tidak tidur terlalu lama seperti polling sleep
+        with self._kondisiFrame:
+            if (
+                self._nomorFrame == nomorSebelumnya
+                and self._sedangBacaFrame
+                and not self._stopEvent.is_set()
+            ):
+                self._kondisiFrame.wait(timeout=timeoutDetik)
             return self._frameTerbaru, self._nomorFrame
 
     def berhenti(self) -> None:
@@ -226,6 +250,8 @@ class KameraThread:
             threadAktif = self._thread
             self._stopEvent.set()
             self._thread = None
+        with self._kondisiFrame:
+            self._kondisiFrame.notify_all()
         if threadAktif is not None:
             threadAktif.join(timeout=2.0)
         self._lepasCaptureAktif()

@@ -76,6 +76,8 @@ class ConfigAplikasi:
     lebarHud: int = 360
     tinggiHud: int = 270
     tampilHudAwal: bool = True
+    tampilMiniStatus: bool = True
+    durasiPudarMiniStatusMs: int = 2500
     pathModel: str = "models/hand_landmarker.task"
 
     def __post_init__(self) -> None:
@@ -98,6 +100,7 @@ class ConfigAplikasi:
             "batasFrameLepasKunciTangan",
             "lebarHud",
             "tinggiHud",
+            "durasiPudarMiniStatusMs",
         )
         for namaField in fieldInt:
             _validasiAngka(namaField, getattr(self, namaField), wajibInt=True)
@@ -125,6 +128,7 @@ class ConfigAplikasi:
             "invertScroll",
             "pakaiSemuaMonitor",
             "tampilHudAwal",
+            "tampilMiniStatus",
         ):
             if not isinstance(getattr(self, namaField), bool):
                 raise ValueError(f"{namaField} harus berupa boolean")
@@ -138,6 +142,8 @@ class ConfigAplikasi:
             raise ValueError("Dimensi kamera dan targetFps harus lebih besar dari 0")
         if self.lebarHud <= 0 or self.tinggiHud <= 0:
             raise ValueError("Dimensi HUD harus lebih besar dari 0")
+        if self.durasiPudarMiniStatusMs < 0:
+            raise ValueError("durasiPudarMiniStatusMs tidak boleh negatif")
 
         # validasi histeresis gestur agar state machine tidak berosilasi
         if not (0.0 < self.ambangCubitMasuk < self.ambangCubitKeluar <= self.ambangPreCubit):

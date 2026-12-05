@@ -209,6 +209,65 @@ def test_kamera_fallback_backend_saat_dshow_gagal(monkeypatch):
     assert capDefaultSukses.jumlahRelease == 1
 
 
+def test_kamera_thread_tunggu_frame_baru_dan_stop_instan():
+    frameSatu = np.full((4, 4, 3), 55, dtype=np.uint8)
+    izinkanFrame = threading.Event()
+    stopEvent = threading.Event()
+
+    class _CaptureTerkendali:
+        def __init__(self) -> None:
+            self._sudahKirim = False
+
+        def isOpened(self) -> bool:
+            return not stopEvent.is_set()
+
+        def set(self, _prop: int, _nilai: float) -> bool:
+            return True
+
+        def read(self):
+            if not self._sudahKirim:
+                izinkanFrame.wait(timeout=1.5)
+                if stopEvent.is_set():
+                    return False, None
+                self._sudahKirim = True
+                return True, frameSatu
+            stopEvent.wait(timeout=1.5)
+            return False, None
+
+        def release(self) -> None:
+            stopEvent.set()
+            izinkanFrame.set()
+
+    kamera = KameraThread(
+        indexKamera=0,
+        mirrorHorizontal=False,
+        bukaKameraFn=lambda _idx: _CaptureTerkendali(),
+    )
+    kamera.mulai()
+    try:
+        timerFrame = threading.Timer(0.03, izinkanFrame.set)
+        timerFrame.start()
+        mulaiTunggu = time.monotonic()
+        frameHasil, nomor = kamera.tungguFrameBaru(0, timeoutDetik=1.5)
+        durasiTunggu = time.monotonic() - mulaiTunggu
+        timerFrame.join(timeout=1.0)
+        assert nomor == 1
+        assert frameHasil is not None
+        assert durasiTunggu < 0.5
+
+        # berhenti di tengah tunggu harus membangunkan pemanggil seketika
+        timerStop = threading.Timer(0.03, kamera.berhenti)
+        timerStop.start()
+        mulaiStop = time.monotonic()
+        _, nomorAkhir = kamera.tungguFrameBaru(1, timeoutDetik=1.5)
+        durasiStop = time.monotonic() - mulaiStop
+        timerStop.join(timeout=1.0)
+        assert nomorAkhir == 1
+        assert durasiStop < 0.5
+    finally:
+        kamera.berhenti()
+
+
 def test_kamera_putus_setelah_gagal_baca_berturut():
     with pytest.raises(ValueError, match="batasGagalBaca"):
         KameraThread(batasGagalBaca=0)

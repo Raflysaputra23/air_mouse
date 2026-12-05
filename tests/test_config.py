@@ -31,6 +31,8 @@ def test_default_config_sesuai_spec():
     assert cfg.sensitivitasScroll == 1800.0
     assert cfg.rentangScrollPenuh == 0.16
     assert cfg.invertScroll is False
+    assert cfg.tampilMiniStatus is True
+    assert cfg.durasiPudarMiniStatusMs == 2500
 
 
 def test_muat_config_override_sebagian_json(tmp_path: Path):
@@ -117,6 +119,8 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
         {"lebarFrame": True},
         {"invertScroll": "ya"},
         {"pakaiSemuaMonitor": "ya"},
+        {"tampilMiniStatus": "ya"},
+        {"durasiPudarMiniStatusMs": -1},
         [1, 2, 3],
     ]
     for indeks, isiJson in enumerate(kasusError):
