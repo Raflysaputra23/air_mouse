@@ -1,0 +1,363 @@
+import ast
+from pathlib import Path
+import threading
+import time
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pytest
+
+from air_mouse.kamera import ErrorKamera, KameraThread
+from air_mouse.mesin_gestur import DataTangan, StatusJari
+import air_mouse.pelacak_tangan as modulPelacak
+from air_mouse.pelacak_tangan import (
+    URL_MODEL_RESMI,
+    PelacakTangan,
+    ekstrakDataTangan,
+    hitungStatusJari,
+    pastikanModelTersedia,
+)
+
+
+def _buatLandmarkTangan(
+    *,
+    telunjukLurus: bool = False,
+    tengahLurus: bool = False,
+    manisLurus: bool = False,
+    kelingkingLurus: bool = False,
+) -> list[tuple[float, float, float]]:
+    titik = [(0.5, 0.8, 0.0)] * 21
+    titik[0] = (0.50, 0.80, 0.0)
+    titik[1] = (0.42, 0.72, 0.0)
+    titik[2] = (0.36, 0.65, 0.0)
+    titik[3] = (0.31, 0.58, 0.0)
+    titik[4] = (0.26, 0.52, 0.0)
+
+    titik[5] = (0.44, 0.58, 0.0)
+    titik[6] = (0.44, 0.45, 0.0)
+    titik[7] = (0.44, 0.35, 0.0)
+    titik[8] = (0.44, 0.25 if telunjukLurus else 0.60, 0.0)
+
+    titik[9] = (0.50, 0.56, 0.0)
+    titik[10] = (0.50, 0.43, 0.0)
+    titik[11] = (0.50, 0.33, 0.0)
+    titik[12] = (0.50, 0.22 if tengahLurus else 0.59, 0.0)
+
+    titik[13] = (0.56, 0.58, 0.0)
+    titik[14] = (0.56, 0.46, 0.0)
+    titik[15] = (0.56, 0.38, 0.0)
+    titik[16] = (0.56, 0.28 if manisLurus else 0.61, 0.0)
+
+    titik[17] = (0.62, 0.61, 0.0)
+    titik[18] = (0.62, 0.50, 0.0)
+    titik[19] = (0.62, 0.42, 0.0)
+    titik[20] = (0.62, 0.33 if kelingkingLurus else 0.64, 0.0)
+    return titik
+
+
+class _FakeCapture:
+    def __init__(self, *, terbuka: bool = True, daftarFrame: list[np.ndarray] | None = None) -> None:
+        self._terbuka = terbuka
+        self._daftarFrame = list(daftarFrame or [])
+        self._indeks = 0
+        self.propertiDiatur: dict[int, float] = {}
+        self.jumlahRelease = 0
+        self._stopWait = threading.Event()
+
+    def isOpened(self) -> bool:
+        return self._terbuka
+
+    def set(self, propId: int, nilai: float) -> bool:
+        self.propertiDiatur[propId] = nilai
+        return True
+
+    def read(self):
+        if not self._terbuka:
+            return False, None
+        if self._indeks < len(self._daftarFrame):
+            frame = self._daftarFrame[self._indeks]
+            self._indeks += 1
+            return True, frame
+        self._stopWait.wait(0.01)
+        return False, None
+
+    def release(self) -> None:
+        self.jumlahRelease += 1
+        self._terbuka = False
+        self._stopWait.set()
+
+
+def test_kamera_gagal_buka_lempar_error_jelas():
+    captureGagal = _FakeCapture(terbuka=False)
+    kamera = KameraThread(indexKamera=2, bukaKameraFn=lambda idx: captureGagal)
+
+    with pytest.raises(ErrorKamera, match="kamera"):
+        kamera.mulai()
+
+    assert kamera.sedangBerjalan is False
+    assert captureGagal.jumlahRelease == 1
+
+
+def test_kamera_thread_selalu_simpan_frame_terbaru():
+    frame1 = np.zeros((4, 6, 3), dtype=np.uint8)
+    frame1[:, 0] = 10
+    frame2 = np.zeros((4, 6, 3), dtype=np.uint8)
+    frame2[:, 0] = 20
+    frame3 = np.zeros((4, 6, 3), dtype=np.uint8)
+    frame3[:, 0] = 30
+
+    fakeCap = _FakeCapture(terbuka=True, daftarFrame=[frame1, frame2, frame3])
+    kamera = KameraThread(
+        indexKamera=0,
+        lebar=640,
+        tinggi=480,
+        targetFps=30,
+        mirrorHorizontal=True,
+        bukaKameraFn=lambda idx: fakeCap,
+    )
+
+    assert kamera.ambilFrameTerbaru() == (None, 0)
+    kamera.mulai()
+    try:
+        assert kamera.sedangBerjalan is True
+        batasWaktu = time.monotonic() + 2.0
+        frameTerbaru = None
+        nomorFrame = 0
+        while time.monotonic() < batasWaktu:
+            frameTerbaru, nomorFrame = kamera.ambilFrameTerbaru()
+            if nomorFrame >= 3:
+                break
+            time.sleep(0.005)
+
+        assert nomorFrame == 3
+        assert frameTerbaru is not None
+        # verifikasi frame sudah di-mirror horizontal (kolom kiri berpindah ke paling kanan)
+        assert int(frameTerbaru[0, -1, 0]) == 30
+        assert int(frameTerbaru[0, 0, 0]) == 0
+        assert fakeCap.propertiDiatur[cv2.CAP_PROP_FRAME_WIDTH] == 640
+        assert fakeCap.propertiDiatur[cv2.CAP_PROP_FRAME_HEIGHT] == 480
+        assert fakeCap.propertiDiatur[cv2.CAP_PROP_FPS] == 30
+        assert fakeCap.propertiDiatur[cv2.CAP_PROP_BUFFERSIZE] == 1
+    finally:
+        kamera.berhenti()
+
+    assert kamera.sedangBerjalan is False
+    assert fakeCap.jumlahRelease == 1
+    kamera.berhenti()
+    assert fakeCap.jumlahRelease == 1
+
+
+def test_kamera_fallback_backend_saat_dshow_gagal(monkeypatch):
+    panggilanBackend: list[tuple[int, int | None]] = []
+    frameAsimetris = np.zeros((2, 4, 3), dtype=np.uint8)
+    frameAsimetris[:, 0] = 77
+    capDshowGagal = _FakeCapture(terbuka=False)
+    capDefaultSukses = _FakeCapture(terbuka=True, daftarFrame=[frameAsimetris])
+
+    def fakeVideoCapture(index: int, backend: int | None = None):
+        panggilanBackend.append((index, backend))
+        if backend == cv2.CAP_DSHOW:
+            return capDshowGagal
+        return capDefaultSukses
+
+    monkeypatch.setattr(cv2, "VideoCapture", fakeVideoCapture)
+
+    kamera = KameraThread(indexKamera=1, mirrorHorizontal=False)
+    kamera.mulai()
+    try:
+        assert panggilanBackend == [(1, cv2.CAP_DSHOW), (1, None)]
+        assert capDshowGagal.jumlahRelease == 1
+        assert kamera.sedangBerjalan is True
+        batasWaktu = time.monotonic() + 2.0
+        frameTerbaru = None
+        nomorFrame = 0
+        while time.monotonic() < batasWaktu:
+            frameTerbaru, nomorFrame = kamera.ambilFrameTerbaru()
+            if nomorFrame >= 1:
+                break
+            time.sleep(0.005)
+        assert nomorFrame == 1
+        assert frameTerbaru is not None
+        assert int(frameTerbaru[0, 0, 0]) == 77
+        assert int(frameTerbaru[0, -1, 0]) == 0
+    finally:
+        kamera.berhenti()
+
+    assert capDefaultSukses.jumlahRelease == 1
+
+
+def test_hitung_status_jari_lurus_dan_terlipat():
+    landmarkTelunjuk = _buatLandmarkTangan(telunjukLurus=True)
+    assert hitungStatusJari(landmarkTelunjuk) == StatusJari(
+        telunjukLurus=True,
+        tengahLurus=False,
+        manisLurus=False,
+        kelingkingLurus=False,
+    )
+
+    landmarkScroll = _buatLandmarkTangan(telunjukLurus=True, tengahLurus=True)
+    assert hitungStatusJari(landmarkScroll) == StatusJari(
+        telunjukLurus=True,
+        tengahLurus=True,
+        manisLurus=False,
+        kelingkingLurus=False,
+    )
+
+    landmarkKepal = _buatLandmarkTangan()
+    assert hitungStatusJari(landmarkKepal) == StatusJari(
+        telunjukLurus=False,
+        tengahLurus=False,
+        manisLurus=False,
+        kelingkingLurus=False,
+    )
+
+    landmarkPipBerimpit = list(landmarkTelunjuk)
+    landmarkPipBerimpit[6] = landmarkPipBerimpit[0]
+    landmarkPipBerimpit[10] = (float("nan"), 0.5, 0.0)
+    statusAman = hitungStatusJari(landmarkPipBerimpit)
+    assert statusAman.telunjukLurus is False
+    assert statusAman.tengahLurus is False
+
+
+def test_ekstrak_data_tangan_guard_skala_kecil():
+    landmarkBerimpit = _buatLandmarkTangan(telunjukLurus=True)
+    landmarkBerimpit[9] = landmarkBerimpit[0]
+    assert ekstrakDataTangan(landmarkBerimpit, waktuMs=250) is None
+
+    landmarkKurang = _buatLandmarkTangan(telunjukLurus=True)[:20]
+    assert ekstrakDataTangan(landmarkKurang, waktuMs=250) is None
+
+    landmarkNan = _buatLandmarkTangan(telunjukLurus=True)
+    landmarkNan[4] = (float("nan"), 0.5, 0.0)
+    assert ekstrakDataTangan(landmarkNan, waktuMs=250) is None
+
+    landmarkValid = _buatLandmarkTangan(telunjukLurus=True)
+    dataTangan = ekstrakDataTangan(landmarkValid, waktuMs=250)
+    assert isinstance(dataTangan, DataTangan)
+    assert len(dataTangan.titikLandmark) == 21
+    assert dataTangan.skalaTelapak == pytest.approx(0.24, abs=1e-6)
+    assert dataTangan.statusJari == StatusJari(True, False, False, False)
+    assert dataTangan.waktuMs == 250
+
+
+class _FakeDetector:
+    def __init__(self, hasilLandmark: list[list[SimpleNamespace]] | None = None) -> None:
+        self.riwayatPanggilan: list[tuple[np.ndarray, int]] = []
+        self._hasilLandmark = hasilLandmark if hasilLandmark is not None else []
+        self.sudahDitutup = False
+
+    def detect_for_video(self, mpImage, timestampMs: int):
+        self.riwayatPanggilan.append((mpImage.numpy_view().copy(), timestampMs))
+        return SimpleNamespace(hand_landmarks=self._hasilLandmark)
+
+    def close(self) -> None:
+        self.sudahDitutup = True
+
+
+def test_pelacak_tangan_timestamp_monotonik_dan_unduh_model(tmp_path: Path):
+    landmarkMentah = [
+        SimpleNamespace(x=titik[0], y=titik[1], z=titik[2])
+        for titik in _buatLandmarkTangan(telunjukLurus=True)
+    ]
+    fakeDetector = _FakeDetector(hasilLandmark=[landmarkMentah])
+    pelacak = PelacakTangan(pathModel=tmp_path / "tidak_dipakai.task", detector=fakeDetector)
+
+    frameBgr = np.zeros((8, 8, 3), dtype=np.uint8)
+    frameBgr[:, :] = (10, 20, 30)
+
+    hasil1 = pelacak.prosesFrame(frameBgr, 100)
+    hasil2 = pelacak.prosesFrame(frameBgr, 100)
+    hasil3 = pelacak.prosesFrame(frameBgr, 95)
+
+    assert [ts for _, ts in fakeDetector.riwayatPanggilan] == [100, 101, 102]
+    assert tuple(fakeDetector.riwayatPanggilan[0][0][0, 0]) == (30, 20, 10)
+    assert hasil1 is not None and hasil1.waktuMs == 100
+    assert hasil2 is not None and hasil2.waktuMs == 101
+    assert hasil3 is not None and hasil3.waktuMs == 102
+    assert hasil1.statusJari.telunjukLurus is True
+
+    pelacak.tutup()
+    pelacak.tutup()
+    assert fakeDetector.sudahDitutup is True
+    assert pelacak.prosesFrame(frameBgr, 200) is None
+
+    pathModel = tmp_path / "models" / "hand_landmarker.task"
+    riwayatUnduh: list[tuple[str, Path]] = []
+
+    def unduhMock(url: str, tujuan: Path) -> None:
+        riwayatUnduh.append((url, tujuan))
+        tujuan.write_bytes(b"data-model-valid")
+
+    hasilPath = pastikanModelTersedia(pathModel, unduhFn=unduhMock)
+    assert hasilPath == pathModel
+    assert pathModel.is_file()
+    assert pathModel.read_bytes() == b"data-model-valid"
+    assert len(riwayatUnduh) == 1
+    assert riwayatUnduh[0][0] == URL_MODEL_RESMI
+    assert riwayatUnduh[0][1].name.endswith(".tmp")
+    assert not riwayatUnduh[0][1].exists()
+
+    # pemanggilan ulang tidak boleh mengunduh ulang bila file model sudah ada
+    pastikanModelTersedia(pathModel, unduhFn=unduhMock)
+    assert len(riwayatUnduh) == 1
+
+    pathModelGagal = tmp_path / "models" / "gagal.task"
+
+    def unduhGagal(url: str, tujuan: Path) -> None:
+        tujuan.write_bytes(b"parsial")
+        raise OSError("koneksi terputus")
+
+    with pytest.raises(OSError, match="koneksi terputus"):
+        pastikanModelTersedia(pathModelGagal, unduhFn=unduhGagal)
+    assert not pathModelGagal.exists()
+    assert not pathModelGagal.with_name(f"{pathModelGagal.name}.tmp").exists()
+
+
+def test_pelacak_tangan_opsi_mediapipe_tasks_tanpa_solutions(monkeypatch, tmp_path: Path):
+    opsiTertangkap = []
+    detektorDibuat: list[_FakeDetector] = []
+
+    class _FakeHandLandmarker:
+        @staticmethod
+        def create_from_options(opsi):
+            opsiTertangkap.append(opsi)
+            detektor = _FakeDetector(hasilLandmark=[])
+            detektorDibuat.append(detektor)
+            return detektor
+
+    monkeypatch.setattr(modulPelacak.vision, "HandLandmarker", _FakeHandLandmarker)
+
+    pathHilang = tmp_path / "tidak_ada.task"
+    with pytest.raises(FileNotFoundError, match="model"):
+        PelacakTangan(pathModel=pathHilang)
+
+    pathModel = tmp_path / "hand_landmarker.task"
+    pathModel.write_bytes(b"isi-model-dummy")
+    pelacak = PelacakTangan(pathModel=pathModel, minDeteksi=0.65, minHadir=0.7, minLacak=0.75)
+    try:
+        assert len(opsiTertangkap) == 1
+        opsi = opsiTertangkap[0]
+        assert opsi.running_mode == modulPelacak.vision.RunningMode.VIDEO
+        assert opsi.num_hands == 1
+        assert opsi.min_hand_detection_confidence == pytest.approx(0.65)
+        assert opsi.min_hand_presence_confidence == pytest.approx(0.7)
+        assert opsi.min_tracking_confidence == pytest.approx(0.75)
+        assert opsi.base_options.model_asset_buffer == b"isi-model-dummy"
+
+        frameBgr = np.zeros((4, 4, 3), dtype=np.uint8)
+        assert pelacak.prosesFrame(frameBgr, 50) is None
+        assert pelacak.prosesFrame(frameBgr, 50) is None
+        assert pelacak.prosesFrame(None, 60) is None
+        assert [ts for _, ts in detektorDibuat[0].riwayatPanggilan] == [50, 51]
+    finally:
+        pelacak.tutup()
+
+    sumberPelacak = Path(modulPelacak.__file__).read_text(encoding="utf-8")
+    pohonAst = ast.parse(sumberPelacak)
+    for node in ast.walk(pohonAst):
+        if isinstance(node, ast.Attribute):
+            assert node.attr != "solutions"
+        if isinstance(node, ast.Name):
+            assert node.id != "solutions"
+
