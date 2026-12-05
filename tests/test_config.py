@@ -9,9 +9,9 @@ def test_default_config_sesuai_spec():
     assert cfg.lebarFrame == 640
     assert cfg.tinggiFrame == 480
     assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.15, 0.25)
-    assert cfg.ambangPreCubit == 0.35
-    assert cfg.ambangCubitMasuk == 0.23
-    assert cfg.ambangCubitKeluar == 0.32
+    assert cfg.ambangPreCubit == 0.26
+    assert cfg.ambangCubitMasuk == 0.19
+    assert cfg.ambangCubitKeluar == 0.25
     assert cfg.ambangKlikKananMasuk == 0.22
     assert cfg.ambangKlikKananKeluar == 0.32
     assert cfg.durasiDragMs == 240
@@ -76,7 +76,7 @@ def test_validasi_batas_tambahan_dan_key_tak_dikenal(tmp_path: Path):
     kasusError = [
         {"areaAktif": {"marginAtas": 0.5, "marginBawah": 0.5}},
         {"areaAktif": {"marginKiri": -0.1}},
-        {"ambangCubitKeluar": 0.36, "ambangPreCubit": 0.35},
+        {"ambangCubitKeluar": 0.27, "ambangPreCubit": 0.26},
         {"ambangKlikKananMasuk": 0.35, "ambangKlikKananKeluar": 0.32},
         {"durasiKonfirmasiCubitMs": -1},
         {"durasiKonfirmasiKlikKananMs": -5},

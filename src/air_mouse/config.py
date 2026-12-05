@@ -52,9 +52,9 @@ class ConfigAplikasi:
     minCutoff: float = 1.2
     beta: float = 0.04
     dCutoff: float = 1.0
-    ambangPreCubit: float = 0.35
-    ambangCubitMasuk: float = 0.23
-    ambangCubitKeluar: float = 0.32
+    ambangPreCubit: float = 0.26
+    ambangCubitMasuk: float = 0.19
+    ambangCubitKeluar: float = 0.25
     ambangKlikKananMasuk: float = 0.22
     ambangKlikKananKeluar: float = 0.32
     durasiDragMs: int = 240
