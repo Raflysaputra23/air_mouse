@@ -172,6 +172,28 @@ def _cariTargetPythonw(direktoriProyek: Path) -> Path:
     return kandidatExe
 
 
+def _cariFolderDesktop() -> Path:
+    try:
+        hasil = subprocess.run(
+            [
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "[Environment]::GetFolderPath('Desktop')",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        teksDesktop = hasil.stdout.strip()
+        if teksDesktop:
+            return Path(teksDesktop)
+    except Exception:
+        pass
+    return Path.home() / "Desktop"
+
+
 def pasangSemuaShortcut(
     direktoriProyek: Path,
     *,
@@ -196,7 +218,7 @@ def pasangSemuaShortcut(
     )
     if pasangDesktop:
         hasil["desktop"] = buatFileShortcutLnk(
-            Path.home() / "Desktop" / "Air Mouse.lnk",
+            _cariFolderDesktop() / "Air Mouse.lnk",
             targetExe,
             _ARGUMEN_SHORTCUT,
             akarProyek,

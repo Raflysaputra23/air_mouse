@@ -158,6 +158,7 @@ Catatan penting konfigurasi:
 
 - **Kamera tidak terbuka / salah kamera:** Jalankan dengan `--kamera 1` (atau ubah `"indexKamera"` di `config.json`) dan pastikan webcam tidak sedang dikunci aplikasi lain seperti Zoom/OBS.
 - **Muncul peringatan `ADMIN / UIPI`:** Kursor tidak bisa mengklik jendela yang dijalankan sebagai *Administrator* karena isolasi keamanan Windows (UIPI) — jalankan jendela target secara normal atau jalankan terminal sebagai Administrator bila memang diperlukan.
+- **Setelah memindahkan atau mengganti nama folder proyek:** Jalankan ulang `install.bat` agar `.venv` dan seluruh shortcut Windows otomatis menyesuaikan folder baru (jika sebelumnya di-pin ke Taskbar, lakukan *Unpin* lalu *Pin to taskbar* ulang).
 - **Ingin menghapus instalasi:** Jalankan `uninstall.bat` di folder proyek untuk membersihkan shortcut dan `.venv`.
 
 ## Pengujian Otomatis

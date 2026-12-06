@@ -1,8 +1,13 @@
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 
 import air_mouse
-from air_mouse.buat_shortcut import _tentukanDirektoriProyek, buatIkonAirMouse
+from air_mouse.buat_shortcut import (
+    _cariFolderDesktop,
+    _tentukanDirektoriProyek,
+    buatIkonAirMouse,
+)
 from air_mouse.peluncur import jalankanToggle
 from air_mouse.pengendali_instance import PengendaliInstance
 
@@ -199,3 +204,17 @@ def test_metadata_hak_cipta_dan_fallback_direktori_shortcut(tmp_path: Path):
     direktoriKerja = tmp_path / "kerja"
     direktoriKerja.mkdir()
     assert _tentukanDirektoriProyek(pathModul=modulSitePackages, cwd=direktoriKerja) == direktoriKerja.resolve()
+
+
+def test_cari_folder_desktop_shell_dan_fallback(monkeypatch):
+    monkeypatch.setattr(
+        "air_mouse.buat_shortcut.subprocess.run",
+        lambda *_a, **_kw: SimpleNamespace(stdout="C:\\Users\\Tes\\OneDrive\\Desktop\n"),
+    )
+    assert _cariFolderDesktop() == Path("C:\\Users\\Tes\\OneDrive\\Desktop")
+
+    def gagalShell(*_a, **_kw):
+        raise OSError("powershell gagal")
+
+    monkeypatch.setattr("air_mouse.buat_shortcut.subprocess.run", gagalShell)
+    assert _cariFolderDesktop() == Path.home() / "Desktop"

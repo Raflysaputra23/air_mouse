@@ -8,9 +8,17 @@ echo === Hapus Instalasi Air Mouse ===
 echo ============================================
 echo.
 
+set "FOLDER_DESKTOP="
+for /f "usebackq delims=" %%D in (`powershell -NoProfile -NonInteractive -Command "[Environment]::GetFolderPath('Desktop')"`) do set "FOLDER_DESKTOP=%%D"
+if defined FOLDER_DESKTOP (
+    if exist "%FOLDER_DESKTOP%\Air Mouse.lnk" (
+        del /f /q "%FOLDER_DESKTOP%\Air Mouse.lnk"
+        echo Shortcut Desktop dihapus.
+    )
+)
 if exist "%USERPROFILE%\Desktop\Air Mouse.lnk" (
     del /f /q "%USERPROFILE%\Desktop\Air Mouse.lnk"
-    echo Shortcut Desktop dihapus.
+    echo Shortcut Desktop lokal dihapus.
 )
 if exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Air Mouse.lnk" (
     del /f /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Air Mouse.lnk"
