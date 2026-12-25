@@ -23,6 +23,8 @@ dev = [
 air-mouse = "air_mouse.main:jalankanAplikasi"
 air-mouse-toggle = "air_mouse.peluncur:jalankanToggle"
 air-mouse-shortcut = "air_mouse.buat_shortcut:main"
+air-mouse-rekam = "air_mouse.perekam_gestur:main"
+air-mouse-evaluasi = "air_mouse.evaluasi_rekaman:main"
 
 [build-system]
 requires = ["hatchling"]

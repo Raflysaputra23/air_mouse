@@ -72,14 +72,18 @@ uv run air-mouse --tanpa-hud
 |---|---|---|
 | Gerak Kursor (`GERAK`) | Hanya jari telunjuk lurus penuh; tengah, manis, kelingking terlipat | Memindahkan kursor di dalam batas *active zone* |
 | Diam (`DIAM`) | Menggenggam seluruh jari (mengepal penuh), posisi selain gestur aktif, atau telapak terbuka `< 1.5 detik` | Kursor ditahan diam tanpa klik atau drag |
-| Klik Kiri | Cubit cepat ujung jempol dan telunjuk (`>= 20 ms`), lepas `< 360 ms` | Klik kiri sekali pada titik bidik sebelum jari turun |
-| Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 400 ms` dan radius `<= 45 px` | Klik kiri ganda dengan mengunci posisi klik pertama |
-| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 360 ms`, lepas atau kepal untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
+| Klik Kiri | Menunjuk dulu, lalu cubit cepat ujung jempol dan telunjuk (`>= 20 ms`), lepas `< 450 ms` | Klik kiri sekali pada titik bidik sebelum jari turun |
+| Double Click (`DBL-CLICK`) | Dua kali cubit kiri dalam `<= 500 ms` dan radius `<= 90 px` | Klik kiri ganda dengan mengunci posisi klik pertama |
+| Drag & Drop (`DRAG`) | Cubit jempol dan telunjuk lalu tahan `>= 450 ms`, lepas atau kepal untuk drop | Menahan klik kiri selama digerakkan lalu melepas |
 | Klik Kanan (`CUBIT_KANAN`) | Angkat telunjuk + jari tengah, lalu cubit jempol dan jari tengah (`>= 60 ms`) | Klik kanan sekali per cubitan |
 | Scroll (`SCROLL`) | Angkat telunjuk + jari tengah (titik netral), lalu geser sedikit ke atas/bawah | Scroll kontinu sesuai jarak dari titik netral |
 | Pause / Resume (`PAUSE`) | Angkat telapak tangan tegak ke atas dengan 5 jari terbuka `>= 1.5 detik` | Menjeda sementara atau mengaktifkan kembali kontrol mouse |
 
-Jika tangan keluar dari kamera, aplikasi masuk `PAUSE`, atau program ditutup saat drag aktif, tombol klik kiri otomatis dilepas agar tidak tertahan di Windows.
+Untuk mencapai taskbar, cukup turunkan ujung jari sampai garis bawah kotak area aktif, tidak perlu ditundukkan tajam. Klik dan drag baru sengaja diabaikan saat telunjuk menunduk tajam, karena di posisi itu kamera melihat jempol dan telunjuk seolah bersentuhan.
+
+Klik kiri hanya aktif bila tangan baru saja dalam posisi menunjuk (`GERAK`), sehingga tangan santai atau tangan yang baru masuk kamera tidak memicu klik. Setelah mengepal atau `PAUSE`, tunjuk sebentar sebelum mencubit lagi.
+
+Jika tangan keluar dari kamera atau mengepal saat drag aktif, tombol klik kiri otomatis dilepas setelah sekitar `0.1` detik (kedipan deteksi yang lebih singkat diabaikan). `PAUSE` lewat `F8` dan penutupan program melepasnya seketika.
 
 ## Shortcut Keyboard
 
@@ -109,8 +113,8 @@ Salin [`config.example.json`](config.example.json) menjadi `config.json` di fold
   "areaAktif": {
     "marginKiri": 0.18,
     "marginKanan": 0.18,
-    "marginAtas": 0.15,
-    "marginBawah": 0.25
+    "marginAtas": 0.08,
+    "marginBawah": 0.32
   },
   "minCutoff": 0.55,
   "beta": 0.007,
@@ -121,12 +125,17 @@ Salin [`config.example.json`](config.example.json) menjadi `config.json` di fold
   "ambangDragKeluar": 0.29,
   "ambangKlikKananMasuk": 0.25,
   "ambangKlikKananKeluar": 0.32,
-  "durasiDragMs": 360,
+  "durasiDragMs": 450,
   "durasiKonfirmasiLepasDragMs": 40,
   "durasiKonfirmasiCubitMs": 20,
   "durasiKonfirmasiKlikKananMs": 60,
-  "jedaDoubleClickMs": 400,
-  "radiusDoubleClickPx": 45,
+  "durasiKonfirmasiTunjukMs": 60,
+  "masaBerlakuTunjukMs": 500,
+  "masaBerlakuDuaJariMs": 2000,
+  "durasiToleransiKedipMs": 100,
+  "durasiKonfirmasiScrollMs": 60,
+  "jedaDoubleClickMs": 500,
+  "radiusDoubleClickPx": 90,
   "durasiPauseTelapakMs": 1500,
   "cooldownPauseMs": 1000,
   "batasFrameLepasKunciTangan": 5,
@@ -150,6 +159,10 @@ Catatan penting konfigurasi:
 
 - `marginKiri + marginKanan < 1.0` dan `marginAtas + marginBawah < 1.0`.
 - `ambangCubitMasuk < ambangCubitKeluar <= ambangPreCubit`, `ambangCubitKeluar <= ambangDragKeluar`, dan `ambangKlikKananMasuk < ambangKlikKananKeluar`.
+- `durasiKonfirmasiTunjukMs` dan `masaBerlakuTunjukMs`: lama menunjuk sebelum klik kiri aktif, dan berapa lama izin itu berlaku.
+- `masaBerlakuDuaJariMs`: berapa lama klik kanan tetap diizinkan setelah telunjuk dan jari tengah terakhir terangkat bersama.
+- `durasiToleransiKedipMs`: lama tangan hilang atau terbaca mengepal yang masih ditoleransi saat mencubit atau drag.
+- `durasiKonfirmasiScrollMs`: lama postur dua jari bertahan sebelum scroll aktif.
 - Set `"maksTangan": 2` jika ingin mengaktifkan penguncian otomatis ke tangan pertama saat ada lebih dari satu orang di depan kamera (`1` lebih ringan untuk pemakaian solo).
 - Set `"intervalInferensiIdleMs": 0` jika ingin menonaktifkan penghematan FPS saat idle/pause.
 - Set `"invertScroll": true` untuk membalik arah scroll dua jari.
@@ -160,6 +173,15 @@ Catatan penting konfigurasi:
 - **Muncul peringatan `ADMIN / UIPI`:** Kursor tidak bisa mengklik jendela yang dijalankan sebagai *Administrator* karena isolasi keamanan Windows (UIPI) — jalankan jendela target secara normal atau jalankan terminal sebagai Administrator bila memang diperlukan.
 - **Setelah memindahkan atau mengganti nama folder proyek:** Jalankan ulang `install.bat` agar `.venv` dan seluruh shortcut Windows otomatis menyesuaikan folder baru (jika sebelumnya di-pin ke Taskbar, lakukan *Unpin* lalu *Pin to taskbar* ulang).
 - **Ingin menghapus instalasi:** Jalankan `uninstall.bat` di folder proyek untuk membersihkan shortcut dan `.venv`.
+
+## Mengukur Akurasi Gestur
+
+```powershell
+uv run air-mouse-rekam
+uv run air-mouse-evaluasi rekaman/<nama-berkas>.jsonl
+```
+
+Tutup Air Mouse lebih dulu karena keduanya memakai kamera yang sama. `air-mouse-rekam` memandu 11 sesi gestur tanpa menggerakkan mouse dan menyimpan koordinat titik tangan ke folder `rekaman/`, tanpa gambar atau video. Tambahkan `--paket kamera` untuk merekam 8 sesi khusus dengan tangan condong ke arah kamera, atau `--paket taskbar` untuk 5 sesi menunjuk ke taskbar dan scroll condong. `air-mouse-evaluasi` memutar ulang rekaman itu dan menghitung aksi yang salah atau terlewat di tiap sesi.
 
 ## Pengujian Otomatis
 

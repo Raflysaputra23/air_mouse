@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import replace
 import math
 import os
 from pathlib import Path
@@ -22,6 +23,10 @@ URL_MODEL_RESMI: str = (
 _RASIO_JARI_LURUS = 1.18
 _RASIO_TIP_TERHADAP_DIP = 1.02
 _COS_MIN_LURUS_PIP = 0.65
+# ambang lebih longgar untuk jari yang frame sebelumnya sudah lurus
+_RASIO_JARI_TETAP_LURUS = 1.10
+_RASIO_TIP_DIP_TETAP_LURUS = 0.99
+_COS_MIN_TETAP_LURUS_PIP = 0.42
 _RASIO_JEMPOL_JAUH_TELUNJUK = 0.25
 _COS_MIN_JEMPOL_LURUS = 0.25
 _COS_MIN_TELAPAK_TEGAK = 0.72
@@ -43,6 +48,10 @@ _RASIO_KEPAL_TELUNJUK_MCP = 1.12
 _RASIO_KEPAL_TELUNJUK_KE_MCP = 0.42
 _RASIO_KEPAL_JEMPOL_TENGAH = 0.36
 _RASIO_KEPAL_JEMPOL_PIP_TELUNJUK = 0.30
+_RASIO_CUBIT_MENEKUK_JEMPOL = 0.15
+_RASIO_CUBIT_MENEKUK_TERHADAP_TENGAH = 1.40
+_RASIO_CUBIT_MENEKUK_JARAK_TENGAH = 0.28
+_RASIO_TELUNJUK_JAUH_DARI_TENGAH = 1.70
 _BATAS_JARAK_PIP_MIN = 1e-6
 _BATAS_SKALA_TELAPAK_MIN = 1e-4
 _FAKTOR_JARAK_SATU_TANGAN = 1.8
@@ -108,7 +117,11 @@ def _apakahJariLurus(
     ujungJari: Any,
     rasioAspek: float = 1.0,
     skalaTelapak: float = 0.0,
+    sebelumnyaLurus: bool = False,
 ) -> bool:
+    rasioPipMin = _RASIO_JARI_TETAP_LURUS if sebelumnyaLurus else _RASIO_JARI_LURUS
+    rasioDipMin = _RASIO_TIP_DIP_TETAP_LURUS if sebelumnyaLurus else _RASIO_TIP_TERHADAP_DIP
+    cosMin = _COS_MIN_TETAP_LURUS_PIP if sebelumnyaLurus else _COS_MIN_LURUS_PIP
     titikPergelangan = _ambilKoordinatTitik(pergelangan)
     titikMcp = _ambilKoordinatTitik(sendiMcp)
     titikPip = _ambilKoordinatTitik(sendiPip)
@@ -143,14 +156,14 @@ def _apakahJariLurus(
         and math.isfinite(jarakTip)
         and jarakPip > _BATAS_JARAK_PIP_MIN
         and jarakDip > _BATAS_JARAK_PIP_MIN
-        and jarakTip > (jarakPip * _RASIO_JARI_LURUS)
-        and jarakTip > (jarakDip * _RASIO_TIP_TERHADAP_DIP)
+        and jarakTip > (jarakPip * rasioPipMin)
+        and jarakTip > (jarakDip * rasioDipMin)
         and panjang1 > _BATAS_JARAK_PIP_MIN
         and panjang2 > _BATAS_JARAK_PIP_MIN
     ):
         # pastikan sendi PIP tidak menekuk agar jari setengah kepal tidak terbaca lurus
         cosSudut = ((v1x * v2x) + (v1y * v2y)) / (panjang1 * panjang2)
-        if cosSudut >= _COS_MIN_LURUS_PIP:
+        if cosSudut >= cosMin:
             return True
 
     # penyelamatan khusus jari menunjuk lurus ke depan kamera lewat urutan kedalaman Z
@@ -542,6 +555,20 @@ def _apakahTanganMenggenggam(
     jarakTengahWrist = _jarak2DAspek(titikTerpilih[12], pergelangan, rasioAspek)
     jarakTelunjukMcpWrist = _jarak2DAspek(titikTerpilih[5], pergelangan, rasioAspek)
 
+    # telunjuk menekuk yang menyentuh jempol jauh di depan jari tengah adalah cubit, bukan kepalan
+    # telunjuk yang menjulur jauh sekali juga bukan kepalan walau jempol terbuka, misalnya menunjuk ke kamera
+    jempolMenyentuhTelunjuk = _jarak2DAspek(titikTerpilih[4], titikTerpilih[8], rasioAspek) <= (
+        skalaTelapak * _RASIO_CUBIT_MENEKUK_JEMPOL
+    )
+    rasioMenjulur = (
+        _RASIO_CUBIT_MENEKUK_TERHADAP_TENGAH if jempolMenyentuhTelunjuk else _RASIO_TELUNJUK_JAUH_DARI_TENGAH
+    )
+    if (
+        jarakTelunjukWrist >= (jarakTengahWrist * rasioMenjulur)
+        and jarakTelunjukTengah >= (skalaTelapak * _RASIO_CUBIT_MENEKUK_JARAK_TENGAH)
+    ):
+        return False
+
     # bedakan kepalan penuh (telunjuk sejajar kepalan atau jempol menutup telapak) dari cubit klik kiri
     barisanKepalRapat = (
         jarakTelunjukTengah <= (skalaEfektif * _RASIO_KEPAL_JARAK_TELUNJUK_TENGAH)
@@ -590,6 +617,7 @@ def _apakahTanganMenggenggam(
 def hitungStatusJari(
     titikLandmark: Sequence[tuple[float, float, float]],
     rasioAspek: float = 1.0,
+    statusSebelumnya: StatusJari | None = None,
 ) -> StatusJari:
     if len(titikLandmark) < 21:
         return StatusJari(
@@ -635,16 +663,20 @@ def hitungStatusJari(
     skalaTelapak = max(panjangTelapak, lebarTelapak)
 
     telunjukLurus = _apakahJariLurus(
-        pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek, skalaTelapak
+        pergelangan, titikLandmark[5], titikLandmark[6], titikLandmark[7], titikLandmark[8], rasioAspek, skalaTelapak,
+        statusSebelumnya is not None and statusSebelumnya.telunjukLurus,
     )
     tengahLurus = _apakahJariLurus(
-        pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek, skalaTelapak
+        pergelangan, titikLandmark[9], titikLandmark[10], titikLandmark[11], titikLandmark[12], rasioAspek, skalaTelapak,
+        statusSebelumnya is not None and statusSebelumnya.tengahLurus,
     )
     manisLurus = _apakahJariLurus(
-        pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek, skalaTelapak
+        pergelangan, titikLandmark[13], titikLandmark[14], titikLandmark[15], titikLandmark[16], rasioAspek, skalaTelapak,
+        statusSebelumnya is not None and statusSebelumnya.manisLurus,
     )
     kelingkingLurus = _apakahJariLurus(
-        pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek, skalaTelapak
+        pergelangan, titikLandmark[17], titikLandmark[18], titikLandmark[19], titikLandmark[20], rasioAspek, skalaTelapak,
+        statusSebelumnya is not None and statusSebelumnya.kelingkingLurus,
     )
 
     return StatusJari(
@@ -682,6 +714,7 @@ def ekstrakDataTangan(
     titikLandmark: Sequence[tuple[float, float, float]],
     waktuMs: int,
     rasioAspek: float = 1.0,
+    statusSebelumnya: StatusJari | None = None,
 ) -> DataTangan | None:
     if isinstance(rasioAspek, bool) or not isinstance(rasioAspek, (int, float)):
         return None
@@ -708,7 +741,7 @@ def ekstrakDataTangan(
     lebarTelapak = _jarak2DAspek(daftarTitik[5], daftarTitik[17], rasioFloat)
     skalaTelapak = max(jarakPergelanganTengah, lebarTelapak) if math.isfinite(lebarTelapak) else jarakPergelanganTengah
 
-    statusJari = hitungStatusJari(daftarTitik, rasioFloat)
+    statusJari = hitungStatusJari(daftarTitik, rasioFloat, statusSebelumnya)
     return DataTangan(
         titikLandmark=tuple(daftarTitik),
         skalaTelapak=skalaTelapak,
@@ -772,6 +805,7 @@ class PelacakTangan:
         self._pusatTanganTerkunci: tuple[float, float] | None = None
         self._sisiTanganTerkunci: str | None = None
         self._jumlahFrameHilangKunci = 0
+        self._statusJariTerkunci: StatusJari | None = None
 
         if detector is not None:
             self._detector = detector
@@ -800,6 +834,7 @@ class PelacakTangan:
         self._pusatTanganTerkunci = None
         self._sisiTanganTerkunci = None
         self._jumlahFrameHilangKunci = 0
+        self._statusJariTerkunci = None
 
     def _kunciKeKandidat(self, kandidat: tuple[DataTangan, tuple[float, float], str | None]) -> DataTangan:
         dataTangan, pusatTelapak, sisiTangan = kandidat
@@ -807,6 +842,17 @@ class PelacakTangan:
         if sisiTangan is not None:
             self._sisiTanganTerkunci = sisiTangan
         self._jumlahFrameHilangKunci = 0
+        # nilai ulang dengan histeresis hanya untuk tangan yang sedang dikunci
+        if self._statusJariTerkunci is not None:
+            dataTangan = replace(
+                dataTangan,
+                statusJari=hitungStatusJari(
+                    dataTangan.titikLandmark,
+                    dataTangan.rasioAspek,
+                    self._statusJariTerkunci,
+                ),
+            )
+        self._statusJariTerkunci = dataTangan.statusJari
         return dataTangan
 
     def _pilihTanganTerkunci(
@@ -852,7 +898,7 @@ class PelacakTangan:
             return self._kunciKeKandidat(daftarKandidat[0])
         return None
 
-    def prosesFrame(self, frameBgr: Any, waktuMs: int) -> DataTangan | None:
+    def deteksiMentah(self, frameBgr: Any, waktuMs: int) -> tuple[Any, int, float] | None:
         if self._detector is None or frameBgr is None or getattr(frameBgr, "size", 0) == 0:
             return None
 
@@ -883,7 +929,16 @@ class PelacakTangan:
         )
         self._waktuTerakhirMs = waktuKirim
 
-        hasil = self._detector.detect_for_video(mpImage, waktuKirim)
+        return self._detector.detect_for_video(mpImage, waktuKirim), waktuKirim, rasioAspek
+
+    def prosesFrame(self, frameBgr: Any, waktuMs: int) -> DataTangan | None:
+        mentah = self.deteksiMentah(frameBgr, waktuMs)
+        if mentah is None:
+            return None
+        return self.prosesHasilDeteksi(*mentah)
+
+    def prosesHasilDeteksi(self, hasil: Any, waktuKirim: int, rasioAspek: float) -> DataTangan | None:
+        # terpisah dari kamera agar rekaman landmark bisa diputar ulang lewat jalur yang sama
         daftarTangan = getattr(hasil, "hand_landmarks", None) or []
 
         daftarKandidat: list[tuple[DataTangan, tuple[float, float], str | None]] = []

@@ -7,13 +7,14 @@ import time
 from typing import Any, Callable
 
 from air_mouse.config import ConfigAplikasi, muatConfig
-from air_mouse.filter_halus import FilterSatuEuro2D, petakanKeLayarHalus
+from air_mouse.filter_halus import FilterSatuEuro2D
 from air_mouse.hotkey_global import AksiHotkey, ListenerHotkeyGlobal
 from air_mouse.kamera import ErrorKamera, KameraThread
 from air_mouse.kinerja_win32 import PengaturKinerjaWin32
 from air_mouse.kontrol_mouse import KontrolMouseWin32
 from air_mouse.mesin_gestur import HasilEvaluasi, MesinGestur, StatusGestur
 from air_mouse.pelacak_tangan import PelacakTangan, pastikanModelTersedia
+from air_mouse.pemetaan_kursor import hitungPosisiLayar
 from air_mouse.pengendali_instance import PengendaliInstance
 from air_mouse.tampilan_hud import TampilanHud
 
@@ -205,30 +206,15 @@ def _jalankanLoopUtama(
         else:
             dataTangan = pelacak.prosesFrame(frame, waktuMs)
 
-            posisiLayar: tuple[int, int] | None = None
-            if dataTangan is not None and len(dataTangan.titikLandmark) >= 21:
-                ujungTelunjuk = dataTangan.titikLandmark[8]
-                xMentah, yMentah = petakanKeLayarHalus(
-                    ujungTelunjuk[0],
-                    ujungTelunjuk[1],
-                    config.areaAktif,
-                    mouse.lebarLayar,
-                    mouse.tinggiLayar,
-                )
-                # reset filter saat tangan masuk atau keluar dari gestur non-kursor agar tidak melompat
-                if statusSebelumnya in (
-                    StatusGestur.TIDAK_ADA_TANGAN,
-                    StatusGestur.PAUSE,
-                    StatusGestur.DIAM,
-                    StatusGestur.SCROLL,
-                    StatusGestur.SIAP_CUBIT,
-                    StatusGestur.CUBIT_KIRI_TAHAN,
-                    StatusGestur.CUBIT_KANAN,
-                ):
-                    filterHalus.reset()
-                xHalus, yHalus = filterHalus.saring(xMentah, yMentah, waktuMs / 1000.0)
-                posisiLayar = (int(round(xHalus)), int(round(yHalus)))
-
+            posisiLayar = hitungPosisiLayar(
+                dataTangan,
+                statusSebelumnya,
+                config,
+                filterHalus,
+                mouse.lebarLayar,
+                mouse.tinggiLayar,
+                waktuMs,
+            )
             hasil = mesin.evaluasi(dataTangan, posisiLayar, waktuMs)
             statusSebelumnya = hasil.status
             hasilTerakhir = hasil

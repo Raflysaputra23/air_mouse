@@ -19,8 +19,8 @@ def _validasiAngka(namaField: str, nilaiField: object, wajibInt: bool = False) -
 class AreaAktif:
     marginKiri: float = 0.18
     marginKanan: float = 0.18
-    marginAtas: float = 0.15
-    marginBawah: float = 0.25
+    marginAtas: float = 0.08
+    marginBawah: float = 0.32
 
     def __post_init__(self) -> None:
         daftarMargin = (
@@ -59,12 +59,17 @@ class ConfigAplikasi:
     ambangDragKeluar: float = 0.29
     ambangKlikKananMasuk: float = 0.25
     ambangKlikKananKeluar: float = 0.32
-    durasiDragMs: int = 360
+    durasiDragMs: int = 450
     durasiKonfirmasiLepasDragMs: int = 40
     durasiKonfirmasiCubitMs: int = 20
     durasiKonfirmasiKlikKananMs: int = 60
-    jedaDoubleClickMs: int = 400
-    radiusDoubleClickPx: int = 45
+    durasiKonfirmasiTunjukMs: int = 60
+    masaBerlakuTunjukMs: int = 500
+    masaBerlakuDuaJariMs: int = 2000
+    durasiToleransiKedipMs: int = 100
+    durasiKonfirmasiScrollMs: int = 60
+    jedaDoubleClickMs: int = 500
+    radiusDoubleClickPx: int = 90
     durasiPauseTelapakMs: int = 1500
     cooldownPauseMs: int = 1000
     batasFrameLepasKunciTangan: int = 5
@@ -96,6 +101,11 @@ class ConfigAplikasi:
             "durasiKonfirmasiLepasDragMs",
             "durasiKonfirmasiCubitMs",
             "durasiKonfirmasiKlikKananMs",
+            "durasiKonfirmasiTunjukMs",
+            "masaBerlakuTunjukMs",
+            "masaBerlakuDuaJariMs",
+            "durasiToleransiKedipMs",
+            "durasiKonfirmasiScrollMs",
             "jedaDoubleClickMs",
             "radiusDoubleClickPx",
             "durasiPauseTelapakMs",
@@ -174,6 +184,11 @@ class ConfigAplikasi:
             or self.durasiKonfirmasiLepasDragMs < 0
             or self.durasiKonfirmasiCubitMs < 0
             or self.durasiKonfirmasiKlikKananMs < 0
+            or self.durasiKonfirmasiTunjukMs < 0
+            or self.masaBerlakuTunjukMs < 0
+            or self.masaBerlakuDuaJariMs < 0
+            or self.durasiToleransiKedipMs < 0
+            or self.durasiKonfirmasiScrollMs < 0
             or self.jedaDoubleClickMs < 0
             or self.radiusDoubleClickPx < 0
             or self.durasiPauseTelapakMs < 0

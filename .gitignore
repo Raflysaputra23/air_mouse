@@ -8,6 +8,8 @@ build/
 *.egg-info/
 models/*.task
 config.json
+rekaman/
 Air Mouse.lnk
 docs/
 anti-slop/
+CLAUDE.md

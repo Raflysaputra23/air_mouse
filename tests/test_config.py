@@ -8,7 +8,7 @@ def test_default_config_sesuai_spec():
     cfg = muatConfig(None)
     assert cfg.lebarFrame == 640
     assert cfg.tinggiFrame == 480
-    assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.15, 0.25)
+    assert cfg.areaAktif == AreaAktif(0.18, 0.18, 0.08, 0.32)
     assert cfg.minCutoff == 0.55
     assert cfg.beta == 0.007
     assert cfg.deadzoneKursorPx == 3.5
@@ -18,12 +18,17 @@ def test_default_config_sesuai_spec():
     assert cfg.ambangDragKeluar == 0.29
     assert cfg.ambangKlikKananMasuk == 0.25
     assert cfg.ambangKlikKananKeluar == 0.32
-    assert cfg.durasiDragMs == 360
+    assert cfg.durasiDragMs == 450
     assert cfg.durasiKonfirmasiLepasDragMs == 40
     assert cfg.durasiKonfirmasiCubitMs == 20
     assert cfg.durasiKonfirmasiKlikKananMs == 60
-    assert cfg.jedaDoubleClickMs == 400
-    assert cfg.radiusDoubleClickPx == 45
+    assert cfg.durasiKonfirmasiTunjukMs == 60
+    assert cfg.masaBerlakuTunjukMs == 500
+    assert cfg.masaBerlakuDuaJariMs == 2000
+    assert cfg.durasiToleransiKedipMs == 100
+    assert cfg.durasiKonfirmasiScrollMs == 60
+    assert cfg.jedaDoubleClickMs == 500
+    assert cfg.radiusDoubleClickPx == 90
     assert cfg.durasiPauseTelapakMs == 1500
     assert cfg.cooldownPauseMs == 1000
     assert cfg.batasFrameLepasKunciTangan == 5
@@ -163,3 +168,18 @@ def test_config_example_dan_lisensi_mit():
     isiLisensi = (akarProyek / "LICENSE").read_text(encoding="utf-8")
     assert "MIT License" in isiLisensi
     assert "M. Rafly Saputra" in isiLisensi
+
+
+@pytest.mark.parametrize(
+    "namaField",
+    [
+        "durasiKonfirmasiTunjukMs",
+        "masaBerlakuTunjukMs",
+        "masaBerlakuDuaJariMs",
+        "durasiToleransiKedipMs",
+        "durasiKonfirmasiScrollMs",
+    ],
+)
+def test_durasi_ketahanan_gestur_tidak_boleh_negatif(namaField: str):
+    with pytest.raises(ValueError):
+        ConfigAplikasi(**{namaField: -1})
